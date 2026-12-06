@@ -77,6 +77,15 @@ import com.isolatemusic.frequencies.Motor
 import com.isolatemusic.frequencies.Pistas
 import com.isolatemusic.frequencies.audio.Bandas
 import com.isolatemusic.frequencies.audio.FftReal
+import com.isolatemusic.frequencies.audio.MsebInfo
+import com.isolatemusic.frequencies.audio.Letra
+import com.isolatemusic.frequencies.audio.Letras
+import com.isolatemusic.frequencies.Tarea
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.isolatemusic.frequencies.audio.Reproductor
 import com.isolatemusic.frequencies.formatoTiempo
 import kotlinx.coroutines.delay
@@ -373,25 +382,35 @@ fun PantallaProcesando() {
 // Mezclador
 // ----------------------------------------------------------------------
 
-private class Preset(val nombre: String, val aplicar: () -> Mezcla)
+private class Preset(val nombre: String, val aplicar: (Mezcla) -> Mezcla)
 
-private fun soloPista(p: Int) = Mezcla(pistaSolo = List(Pistas.N) { it == p })
-private fun sinPistas(vararg p: Int) = Mezcla(pistaOn = List(Pistas.N) { it !in p })
+private fun limpia(m: Mezcla) = Mezcla(cantantes = m.cantantes, msebOn = m.msebOn, mseb = m.mseb)
+private fun soloPistas(m: Mezcla, vararg p: Int) = limpia(m).copy(pistaSolo = List(Pistas.N) { it in p })
+private fun sinPistas(m: Mezcla, vararg p: Int) = limpia(m).copy(pistaOn = List(Pistas.N) { it !in p })
 
-private val PRESETS = listOf(
-    Preset("Todo") { Mezcla() },
-    Preset("Karaoke (sin voz)") { sinPistas(Pistas.VOZ) },
-    Preset("Solo voz") { soloPista(Pistas.VOZ) },
-    Preset("Sin batería") { sinPistas(Pistas.BATERIA) },
-    Preset("Sin bajo ni sub-graves") {
-        sinPistas(Pistas.BAJO).copy(bandaOn = List(Bandas.N) { it != 0 })
-    },
-    Preset("Solo batería") { soloPista(Pistas.BATERIA) },
-    Preset("Solo bajo") { soloPista(Pistas.BAJO) },
-    Preset("Solo guitarra") { soloPista(Pistas.GUITARRA) },
-    Preset("Solo piano") { soloPista(Pistas.PIANO) },
-    Preset("Solo sub-graves") { Mezcla(bandaSolo = List(Bandas.N) { it == 0 }) },
-)
+private fun presets(c: Cancion, cantantes: Boolean): List<Preset> {
+    val v = Pistas.voces(c)
+    val l = ArrayList<Preset>()
+    l += Preset("Todo") { limpia(it) }
+    l += Preset("Karaoke (sin voz)") { sinPistas(it, *v) }
+    l += Preset("Solo voz") { soloPistas(it, *v) }
+    if (c.vocesSeparadas) {
+        val a = Pistas.nombre(Pistas.VOZ_A, cantantes).substringBefore(" /")
+        val b = Pistas.nombre(Pistas.VOZ_B, cantantes).substringBefore(" /")
+        l += Preset("Sin $a") { sinPistas(it, Pistas.VOZ_A) }
+        l += Preset("Sin $b") { sinPistas(it, Pistas.VOZ_B) }
+        l += Preset("Solo $a") { soloPistas(it, Pistas.VOZ_A) }
+        l += Preset("Solo $b") { soloPistas(it, Pistas.VOZ_B) }
+    }
+    l += Preset("Sin batería") { sinPistas(it, Pistas.BATERIA) }
+    l += Preset("Sin bajo ni sub-graves") { sinPistas(it, Pistas.BAJO).copy(bandaOn = List(Bandas.N) { b -> b != 0 }) }
+    l += Preset("Solo batería") { soloPistas(it, Pistas.BATERIA) }
+    l += Preset("Solo bajo") { soloPistas(it, Pistas.BAJO) }
+    l += Preset("Solo guitarra") { soloPistas(it, Pistas.GUITARRA) }
+    l += Preset("Solo piano") { soloPistas(it, Pistas.PIANO) }
+    l += Preset("Solo sub-graves") { limpia(it).copy(bandaSolo = List(Bandas.N) { b -> b == 0 }) }
+    return l
+}
 
 private fun <T> List<T>.con(i: Int, v: T): List<T> = mapIndexed { j, x -> if (j == i) v else x }
 
@@ -403,6 +422,8 @@ fun PantallaMezclador(id: String) {
     val mezcla by Motor.mezcla.collectAsState()
     val sonando by Motor.reproduciendo.collectAsState()
     val exportando by Motor.exportando.collectAsState()
+    val tarea by Motor.tarea.collectAsState()
+    val letraVersion by Motor.letraVersion.collectAsState()
 
     LaunchedEffect(id) {
         if (Motor.reproductor.value?.cancion?.id != id) {
@@ -467,13 +488,18 @@ fun PantallaMezclador(id: String) {
             }
         }
 
+        // --- Letra ---
+        Spacer(Modifier.height(10.dp))
+        val letra = remember(r.cancion.id, letraVersion) { Letras.leer(r.cancion.carpeta) }
+        PanelLetra(r, letra, tarea, pos)
+
         // --- Atajos ---
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in PRESETS) {
+            for (p in presets(r.cancion, mezcla.cantantes)) {
                 FilterChip(
                     selected = false,
-                    onClick = { Motor.cambiarMezcla { p.aplicar() } },
+                    onClick = { Motor.cambiarMezcla { m -> p.aplicar(m) } },
                     label = { Text(p.nombre) },
                 )
             }
@@ -484,7 +510,8 @@ fun PantallaMezclador(id: String) {
         Titulo("Instrumentos")
         Text("Interruptor: encender / apagar · S: escuchar solo esa", color = TextoSuave, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
-        for (s in Pistas.ORDEN_UI) {
+        SeccionVoces(r.cancion, mezcla, tarea)
+        for (s in Pistas.ordenUi(r.cancion)) {
             FilaPista(s, mezcla, niveles.value[s])
         }
 
@@ -518,6 +545,10 @@ fun PantallaMezclador(id: String) {
             Text("Se guardan en Música/IsolateMusicFrequencies", color = TextoSuave, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp))
         }
+
+        // --- MSEB (última opción) ---
+        Spacer(Modifier.height(16.dp))
+        SeccionMseb(mezcla)
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -526,6 +557,7 @@ fun PantallaMezclador(id: String) {
 private fun FilaPista(s: Int, m: Mezcla, nivel: Float) {
     val color = Color(Pistas.COLORES[s])
     val suena = m.pistaSuena(s)
+    val nombre = Pistas.nombre(s, m.cantantes)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
             .background(if (suena) Superficie else Superficie.copy(alpha = 0.5f)).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -539,7 +571,7 @@ private fun FilaPista(s: Int, m: Mezcla, nivel: Float) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    Pistas.NOMBRES[s], fontWeight = FontWeight.SemiBold, color = if (suena) Color.White else TextoSuave,
+                    nombre, fontWeight = FontWeight.SemiBold, color = if (suena) Color.White else TextoSuave,
                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text("${(m.pistaVol[s] * 100).roundToInt()} %", color = TextoSuave, fontSize = 12.sp)
@@ -665,5 +697,210 @@ private suspend fun bucleVivo(
             suave[i] = if (v > suave[i]) v else max(v, suave[i] - 2.5f)
         }
         barras.value = suave.copyOf()
+    }
+}
+
+
+// ----------------------------------------------------------------------
+// Segunda voz
+// ----------------------------------------------------------------------
+
+@Composable
+private fun SeccionVoces(c: Cancion, m: Mezcla, tarea: Tarea?) {
+    if (c.vocesSeparadas) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Separar la voz por:", color = TextoSuave, fontSize = 13.sp)
+            FilterChip(
+                selected = m.cantantes, onClick = { Motor.cambiarMezcla { it.copy(cantantes = true) } },
+                label = { Text("Cantantes") },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFF4D8D), selectedLabelColor = Color.Black),
+            )
+            FilterChip(
+                selected = !m.cantantes,
+                onClick = {
+                    if (c.tieneCoros) Motor.cambiarMezcla { it.copy(cantantes = false) }
+                    else if (tarea == null) Motor.separarCoros(c)
+                },
+                label = { Text("Principal y coros") },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFF4D8D), selectedLabelColor = Color.Black),
+            )
+        }
+        if (tarea?.id == c.id && tarea.tipo == "coros") {
+            Text("${tarea.texto} ${(tarea.progreso * 100).toInt()} % (tarda unos minutos; puedes seguir escuchando)",
+                color = TextoSuave, fontSize = 12.sp)
+            LinearProgressIndicator(progress = { tarea.progreso }, Modifier.fillMaxWidth(), color = Color(0xFFFF4D8D))
+        } else {
+            Text(
+                if (m.cantantes) "Cantante 1 y 2: la app reconoce la voz de cada uno (para canciones a dúo)."
+                else "Voz principal: la que va adelante · Segunda voz: coros y armonías.",
+                color = TextoSuave, fontSize = 12.sp,
+            )
+        }
+    } else if (tarea?.id == c.id && tarea.tipo == "voces") {
+        Text("${tarea.texto} ${(tarea.progreso * 100).toInt()} %", color = TextoSuave, fontSize = 13.sp)
+        LinearProgressIndicator(progress = { tarea.progreso }, Modifier.fillMaxWidth(), color = Color(0xFFFF4D8D))
+    } else {
+        OutlinedButton(onClick = { Motor.detectarVoces(c) }, modifier = Modifier.fillMaxWidth()) {
+            Text("🎤  Separar las voces (reconocer a cada cantante)")
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// Letra sincronizada
+// ----------------------------------------------------------------------
+
+@Composable
+private fun PanelLetra(r: Reproductor, letra: Letra?, tarea: Tarea?, pos: Long) {
+    Card(colors = CardDefaults.cardColors(containerColor = Superficie), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Letra", fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            when {
+                tarea?.id == r.cancion.id && tarea.tipo == "letra" -> {
+                    Text("${tarea.texto} ${(tarea.progreso * 100).toInt()} %  (puedes seguir escuchando)",
+                        color = TextoSuave, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(progress = { tarea.progreso }, Modifier.fillMaxWidth(), color = Turquesa)
+                    TextButton(onClick = { Motor.cancelarTareaActual() }) { Text("Cancelar", color = TextoSuave) }
+                }
+                letra == null || letra.lineas.isEmpty() -> {
+                    Text(
+                        if (letra == null) "La app puede escuchar la voz y escribir la letra, sincronizada con la música."
+                        else "No se encontró letra cantada.",
+                        color = TextoSuave, fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(onClick = { Motor.generarLetra(r.cancion) }, enabled = tarea == null) {
+                        Text(if (letra == null) "Escribir la letra" else "Intentar otra vez")
+                    }
+                }
+                else -> {
+                    LetraSincronizada(r, letra, pos)
+                    if (!letra.precisa && tarea == null) {
+                        TextButton(onClick = { Motor.generarLetra(r.cancion, precisa = true) }) {
+                            Text("✨ Mejorar la letra (más exacta, tarda unos 10 minutos)", color = Turquesa, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LetraSincronizada(r: Reproductor, letra: Letra, pos: Long) {
+    val s = pos / 44100.0
+    val actual = letra.lineaEn(s)
+    val estado = rememberLazyListState()
+    LaunchedEffect(actual) {
+        if (actual >= 0) estado.animateScrollToItem((actual - 1).coerceAtLeast(0))
+    }
+    LazyColumn(state = estado, modifier = Modifier.fillMaxWidth().height(190.dp)) {
+        itemsIndexed(letra.lineas) { i, l ->
+            val esActual = i == actual
+            val texto = buildAnnotatedString {
+                for ((k, p) in l.palabras.withIndex()) {
+                    val cantada = esActual && p.t0 <= s
+                    withStyle(SpanStyle(color = when {
+                        cantada -> Turquesa
+                        esActual -> Color.White
+                        i < actual -> TextoSuave.copy(alpha = 0.6f)
+                        else -> TextoSuave
+                    })) { append(p.texto) }
+                    if (k < l.palabras.size - 1) append(" ")
+                }
+            }
+            Text(
+                texto,
+                fontSize = if (esActual) 20.sp else 16.sp,
+                fontWeight = if (esActual) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .clickable { r.saltar((l.t0 * 44100).toLong()) }
+                    .padding(vertical = 4.dp, horizontal = 2.dp),
+            )
+        }
+    }
+    Text("Toca una línea para ir a esa parte", color = TextoSuave, fontSize = 11.sp)
+}
+
+
+// ----------------------------------------------------------------------
+// MSEB
+// ----------------------------------------------------------------------
+
+private val Amarillo = Color(0xFFFFD60A)
+
+@Composable
+private fun SeccionMseb(m: Mezcla) {
+    val ia by Motor.msebIa.collectAsState()
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MSEB", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Afinación del sonido en 10 dimensiones", color = TextoSuave, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = m.msebOn, onCheckedChange = { v -> Motor.cambiarMezcla { it.copy(msebOn = v) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Amarillo, checkedThumbColor = Color.Black),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { Motor.ajustarMsebConIa() }, enabled = ia != "Analizando…",
+                    colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
+                ) { Text("✨ Ajustar con IA", fontWeight = FontWeight.Bold) }
+                OutlinedButton(onClick = { Motor.cambiarMezcla { it.copy(mseb = List(MsebInfo.N) { 0f }) } }) {
+                    Text("Todo en 0", color = Color.White)
+                }
+            }
+            ia?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (it == "Analizando…") "La IA está escuchando la canción…" else "IA: $it",
+                    color = Amarillo.copy(alpha = 0.85f), fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            for (i in 0 until MsebInfo.N) FilaMseb(i, m.mseb[i], m.msebOn)
+        }
+    }
+}
+
+@Composable
+private fun FilaMseb(i: Int, valor: Float, activo: Boolean) {
+    fun poner(v: Float) {
+        val r = (v.coerceIn(-100f, 100f)).roundToInt().toFloat()
+        Motor.cambiarMezcla { it.copy(mseb = it.mseb.con(i, r)) }
+    }
+    val tenue = if (activo) 1f else 0.4f
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(MsebInfo.IZQUIERDA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 12.sp,
+                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${MsebInfo.TITULOS[i]}: ${valor.roundToInt()}", color = Color.White.copy(alpha = tenue), fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.4f), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(MsebInfo.DERECHA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 12.sp,
+                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("−", color = Amarillo.copy(alpha = tenue), fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).clickable { poner(valor - 5) }.padding(horizontal = 10.dp))
+            Deslizador(
+                valor = valor, rango = -100f..100f, color = Amarillo, activo = activo, centro = 0f,
+                modifier = Modifier.weight(1f),
+                onCambio = { poner(it) },
+            )
+            Text("+", color = Amarillo.copy(alpha = tenue), fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).clickable { poner(valor + 5) }.padding(horizontal = 10.dp))
+        }
     }
 }

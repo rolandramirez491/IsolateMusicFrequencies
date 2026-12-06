@@ -44,18 +44,19 @@ class ServicioTrabajo : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         crearCanal()
-        actualizar(Motor.trabajo.value, Motor.reproduciendo.value, Motor.reproductor.value?.cancion?.titulo)
+        actualizar(Motor.trabajo.value, Motor.tarea.value, Motor.reproduciendo.value, Motor.reproductor.value?.cancion?.titulo)
         if (observador == null) {
             observador = Motor.alcance.launch(Dispatchers.Main) {
-                combine(Motor.trabajo, Motor.reproduciendo, Motor.reproductor) { t, r, rep -> Triple(t, r, rep) }
-                    .collect { (t, r, rep) -> actualizar(t, r, rep?.cancion?.titulo) }
+                combine(Motor.trabajo, Motor.tarea, Motor.reproduciendo, Motor.reproductor) { t, ta, r, rep ->
+                    actualizar(t, ta, r, rep?.cancion?.titulo)
+                }.collect { }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun actualizar(t: Trabajo?, sonando: Boolean, tituloSonando: String?) {
-        val procesando = t?.activo == true
+    private fun actualizar(t: Trabajo?, tarea: Tarea?, sonando: Boolean, tituloSonando: String?) {
+        val procesando = t?.activo == true || tarea != null
         if (!procesando && !sonando) {
             soltarWake()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -67,7 +68,7 @@ class ServicioTrabajo : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         if (sonando) tipo = tipo or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 
-        val n = notificacion(t, procesando, sonando, tituloSonando)
+        val n = notificacion(t, tarea, procesando, sonando, tituloSonando)
         if (tipo != tipoActual) {
             try {
                 ServiceCompat.startForeground(this, ID, n, tipo)
@@ -81,7 +82,7 @@ class ServicioTrabajo : Service() {
         if (procesando) tomarWake() else soltarWake()
     }
 
-    private fun notificacion(t: Trabajo?, procesando: Boolean, sonando: Boolean, tituloSonando: String?): Notification {
+    private fun notificacion(t: Trabajo?, tarea: Tarea?, procesando: Boolean, sonando: Boolean, tituloSonando: String?): Notification {
         val abrir = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -92,7 +93,11 @@ class ServicioTrabajo : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-        if (procesando && t != null) {
+        if (procesando && t?.activo != true && tarea != null) {
+            b.setContentTitle(tarea.texto)
+                .setContentText("${(tarea.progreso * 100).toInt()} %")
+                .setProgress(1000, (tarea.progreso * 1000).toInt(), false)
+        } else if (procesando && t != null) {
             val pct = (t.progreso * 100).toInt()
             val resta = t.restanteMs?.let { " · faltan ${formatoTiempo(it)}" } ?: ""
             b.setContentTitle("Separando: ${t.titulo}")

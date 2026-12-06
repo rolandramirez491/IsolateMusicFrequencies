@@ -22,3 +22,7 @@ __pycache__/
 
 # Notas locales para retomar el trabajo
 PARA_RETOMAR.md
+
+# Modelos y librería nativa (pesados; ver PARA_RETOMAR.md / README para generarlos)
+*.bin
+IsolateMusicFrequencies/app/src/main/jniLibs/

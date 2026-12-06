@@ -18,6 +18,16 @@ import com.isolatemusic.frequencies.audio.Decodificador
 import com.isolatemusic.frequencies.audio.Exportador
 import com.isolatemusic.frequencies.audio.Reproductor
 import com.isolatemusic.frequencies.audio.Separador
+import com.isolatemusic.frequencies.audio.Karaoke
+import com.isolatemusic.frequencies.audio.IaMseb
+import com.isolatemusic.frequencies.audio.MsebInfo
+import com.isolatemusic.frequencies.audio.Letras
+import com.isolatemusic.frequencies.audio.MascarasVoces
+import com.isolatemusic.frequencies.audio.Voces
+import com.isolatemusic.frequencies.audio.aMono16k
+import com.isolatemusic.frequencies.audio.mapearPcm
+import com.isolatemusic.frequencies.audio.monoF32
+import com.isolatemusic.frequencies.audio.monoPcm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +52,11 @@ data class Mezcla(
     val bandaSolo: List<Boolean> = List(Bandas.N) { false },
     val bandaDb: List<Float> = List(Bandas.N) { 0f },
     val original: Boolean = false,
+    /** Voz A/B por cantante (true) o voz principal / coros (false). */
+    val cantantes: Boolean = true,
+    /** MSEB: encendido y sus 10 controles (−100..100). */
+    val msebOn: Boolean = true,
+    val mseb: List<Float> = List(MsebInfo.N) { 0f },
 ) {
     fun pistaSuena(i: Int): Boolean = if (pistaSolo.any { it }) pistaSolo[i] else pistaOn[i]
     fun bandaSuena(i: Int): Boolean = if (bandaSolo.any { it }) bandaSolo[i] else bandaOn[i]
@@ -52,15 +67,17 @@ data class Mezcla(
     }
 
     /** Texto corto para el nombre del archivo exportado. */
-    fun descripcion(): String {
+    fun descripcion(c: Cancion): String {
         if (original) return "original"
         val partes = ArrayList<String>()
-        val apagadas = Pistas.ORDEN_UI.filter { !pistaSuena(it) }
-        val encendidas = Pistas.ORDEN_UI.filter { pistaSuena(it) }
+        val orden = Pistas.ordenUi(c).toList()
+        val nombre = { i: Int -> Pistas.nombre(i, cantantes).substringBefore(" /") }
+        val apagadas = orden.filter { !pistaSuena(it) }
+        val encendidas = orden.filter { pistaSuena(it) }
         if (pistaSolo.any { it } || apagadas.size > encendidas.size) {
-            partes += "solo " + encendidas.joinToString(" + ") { Pistas.NOMBRES[it].substringBefore(" /") }
+            partes += "solo " + encendidas.joinToString(" + ") { nombre(it) }
         } else if (apagadas.isNotEmpty()) {
-            partes += "sin " + apagadas.joinToString(", ") { Pistas.NOMBRES[it].substringBefore(" /") }
+            partes += "sin " + apagadas.joinToString(", ") { nombre(it) }
         }
         val bApagadas = (0 until Bandas.N).filter { !bandaSuena(it) }
         if (bApagadas.isNotEmpty()) partes += "sin " + bApagadas.joinToString(", ") { Bandas.NOMBRES[it] }
@@ -79,6 +96,9 @@ data class Trabajo(
 ) {
     val activo: Boolean get() = terminadoId == null && error == null
 }
+
+/** Tarea sobre una canción ya separada (segunda voz o letra). */
+data class Tarea(val id: String, val tipo: String, val texto: String, val progreso: Float)
 
 data class MusicaTel(val uri: Uri, val titulo: String, val artista: String?, val duracionMs: Long)
 
@@ -104,6 +124,12 @@ object Motor {
     val mensaje: StateFlow<String?> = _mensaje
     private val _musicaTel = MutableStateFlow<List<MusicaTel>?>(null)
     val musicaTel: StateFlow<List<MusicaTel>?> = _musicaTel
+    private val _tarea = MutableStateFlow<Tarea?>(null)
+    val tarea: StateFlow<Tarea?> = _tarea
+    /** Sube cada vez que se guarda una letra nueva (para recargarla en pantalla). */
+    private val _letraVersion = MutableStateFlow(0)
+    val letraVersion: StateFlow<Int> = _letraVersion
+    @Volatile private var cancelarTarea = false
 
     @Volatile private var cancelar = false
     private var carpetaEnCurso: File? = null
@@ -149,7 +175,6 @@ object Motor {
     }
 
     /** Solo los núcleos rápidos (todos menos el grupo más lento). Pendiente de comparar con el anterior. */
-    @Suppress("unused")
     private fun hilosSoloRapidos(): Int {
         val n = Runtime.getRuntime().availableProcessors()
         val frecs = (0 until n).mapNotNull { i ->
@@ -187,25 +212,33 @@ object Motor {
                 val hilos = hilosRapidos()
                 separador.abrir(hilos)
 
-                val f32 = Array(Pistas.N) { File(carpeta, Pistas.ARCHIVOS[it] + ".f32") }
+                val f32 = Array(Separador.S) { File(carpeta, Pistas.ARCHIVOS[it] + ".f32") }
                 val tSep = System.currentTimeMillis()
                 val r = separador.separar(mezcla, dec.frames, f32, { k, n ->
                     val restante = if (k > 0) (System.currentTimeMillis() - tSep) / k * (n - k) else null
                     _trabajo.value = Trabajo(
                         titulo, "Separando instrumentos… (parte ${min(k + 1, n)} de $n)",
-                        0.04f + 0.92f * k / n, inicio, restante,
+                        0.04f + 0.80f * k / n, inicio, restante,
                     )
                 }, { cancelar })
                 separador.close(); separador = null
                 Log.i(TAG, "separada en ${System.currentTimeMillis() - tSep} ms con $hilos hilos")
 
+                // Quién canta cada parte (Cantante 1 / 2) a partir de la voz completa
+                _trabajo.value = Trabajo(titulo, "Reconociendo quién canta cada parte…", 0.84f, inicio)
+                val voz16 = aMono16k(monoF32(f32[Pistas.VOZ], dec.frames), dec.frames)
+                val mascaras = analizarCantantes(voz16, hilos) { p ->
+                    _trabajo.value = Trabajo(titulo, "Reconociendo quién canta cada parte…", 0.84f + 0.11f * p, inicio)
+                }
+
                 _trabajo.value = Trabajo(titulo, "Guardando las pistas…", 0.96f, inicio)
                 val pico = maxOf(dec.pico, r.picos.maxOrNull() ?: 0f)
                 val escala = if (pico > 0.999f) 0.999f / pico else 1f
-                for (s in 0 until Pistas.N) {
-                    aPcm16(f32[s], File(carpeta, Pistas.ARCHIVOS[s] + ".pcm"), escala)
-                    f32[s].delete()
+                for ((s, f) in f32.withIndex()) {
+                    aPcm16(f, File(carpeta, Pistas.ARCHIVOS[s] + ".pcm"), escala)
+                    f.delete()
                 }
+                mascaras.guardar(File(carpeta, "mascaras.bin"))
                 aPcm16(mezcla, File(carpeta, "original.pcm"), escala)
                 mezcla.delete()
                 Biblioteca.guardarMeta(carpeta, titulo, dec.frames, escala)
@@ -213,6 +246,7 @@ object Motor {
                 refrescar()
                 _trabajo.value = Trabajo(titulo, "¡Listo!", 1f, inicio, 0, terminadoId = carpeta.name)
                 Log.i(TAG, "terminado en ${System.currentTimeMillis() - inicio} ms")
+                Biblioteca.buscar(app, carpeta.name)?.let { generarLetra(it, voz16) }
             } catch (e: Throwable) {
                 Log.e(TAG, "falló la separación", e)
                 carpeta.deleteRecursively()
@@ -224,6 +258,175 @@ object Motor {
             }
         }
     }
+
+    /** Máscaras de quién canta (huella de voz WeSpeaker) a partir de la voz mono de 16 kHz. */
+    private fun analizarCantantes(voz16: FloatArray, hilos: Int, progreso: (Float) -> Unit): MascarasVoces {
+        val t0 = System.currentTimeMillis()
+        val m = Voces(app).use { v -> v.abrir(hilos); v.analizar(voz16, null, progreso) }
+        Log.i(TAG, "cantantes listos en ${System.currentTimeMillis() - t0} ms")
+        return m
+    }
+
+    /** salida = a − b (float32 estéreo); devuelve los picos de la salida y de b. */
+    private fun restar(a: File, b: File, salida: File, frames: Long): FloatArray {
+        val pa = RandomAccessFile(a, "r"); val pb = RandomAccessFile(b, "r")
+        val fa = pa.channel.map(FileChannel.MapMode.READ_ONLY, 0, frames * 8).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val fb = pb.channel.map(FileChannel.MapMode.READ_ONLY, 0, frames * 8).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val picos = FloatArray(2)
+        RandomAccessFile(salida, "rw").use { out ->
+            out.setLength(0)
+            val bloque = 1 shl 16
+            val esc = ByteBuffer.allocateDirect(bloque * 8).order(ByteOrder.LITTLE_ENDIAN)
+            var i = 0L
+            while (i < frames * 2) {
+                val n = min(bloque * 2L, frames * 2 - i).toInt()
+                esc.clear()
+                for (j in 0 until n) {
+                    val vb = fb.get((i + j).toInt())
+                    val v = fa.get((i + j).toInt()) - vb
+                    esc.putFloat(v)
+                    if (kotlin.math.abs(v) > picos[0]) picos[0] = kotlin.math.abs(v)
+                    if (kotlin.math.abs(vb) > picos[1]) picos[1] = kotlin.math.abs(vb)
+                }
+                esc.flip()
+                while (esc.hasRemaining()) out.channel.write(esc)
+                i += n
+            }
+        }
+        pa.close(); pb.close()
+        return picos
+    }
+
+    /** Reconoce quién canta en una canción que se separó antes de tener esta función. */
+    fun detectarVoces(c: Cancion) {
+        if (_tarea.value != null || _trabajo.value?.activo == true) { avisar("Espera a que termine lo que está en curso."); return }
+        cancelarTarea = false
+        _tarea.value = Tarea(c.id, "voces", "Reconociendo quién canta cada parte…", 0f)
+        ServicioTrabajo.asegurar(app)
+        alcance.launch(Dispatchers.IO) {
+            var voz16: FloatArray? = null
+            try {
+                voz16 = aMono16k(monoPcm(c.pista(Pistas.VOZ), c.escala), c.frames)
+                val m = analizarCantantes(voz16, hilosRapidos()) { p ->
+                    _tarea.value = Tarea(c.id, "voces", "Reconociendo quién canta cada parte…", p)
+                }
+                m.guardar(c.mascaras)
+                reabrir(c, cantantes = true)
+                avisar("Listo: ya puedes quitar a un cantante o al otro.")
+            } catch (e: Throwable) {
+                Log.e(TAG, "detectar voces", e)
+                voz16 = null
+                if (e !is Decodificador.Cancelado) avisar("No se pudo reconocer las voces: ${e.message}")
+            } finally {
+                _tarea.value = null
+            }
+            val v = voz16
+            if (v != null && !Letras.archivo(c.carpeta).exists()) generarLetra(c, v)
+        }
+    }
+
+    /** Modelo karaoke: separa la voz principal de los coros (se hace solo si el usuario lo pide). */
+    fun separarCoros(c: Cancion) {
+        if (_tarea.value != null || _trabajo.value?.activo == true) { avisar("Espera a que termine lo que está en curso."); return }
+        cancelarTarea = false
+        val texto = "Separando voz principal y coros…"
+        _tarea.value = Tarea(c.id, "coros", texto, 0f)
+        ServicioTrabajo.asegurar(app)
+        alcance.launch(Dispatchers.IO) {
+            val voz32 = File(c.carpeta, "voz_tmp.f32")
+            val coros32 = File(c.carpeta, "coros_tmp.f32")
+            val principal32 = File(c.carpeta, "principal_tmp.f32")
+            val pTmp = File(c.carpeta, "principal.tmp"); val cTmp = File(c.carpeta, "coros.tmp")
+            try {
+                // voz.pcm → float32
+                val sb = mapearPcm(c.pista(Pistas.VOZ))
+                RandomAccessFile(voz32, "rw").use { out ->
+                    out.setLength(0)
+                    val k = 1f / (c.escala * 32768f)
+                    val bloque = 1 shl 16
+                    val esc = ByteBuffer.allocateDirect(bloque * 4).order(ByteOrder.LITTLE_ENDIAN)
+                    var i = 0
+                    val total = (c.frames * 2).toInt()
+                    while (i < total) {
+                        val n = min(bloque, total - i)
+                        esc.clear()
+                        for (j in 0 until n) esc.putFloat(sb.get(i + j) * k)
+                        esc.flip(); while (esc.hasRemaining()) out.channel.write(esc)
+                        i += n
+                    }
+                }
+                val t0 = System.currentTimeMillis()
+                Karaoke(app).use { k ->
+                    k.abrir(hilosRapidos())
+                    k.separar(voz32, c.frames, coros32, { _tarea.value = Tarea(c.id, "coros", texto, 0.95f * it) }, { cancelarTarea })
+                }
+                Log.i(TAG, "karaoke en ${System.currentTimeMillis() - t0} ms")
+                restar(voz32, coros32, principal32, c.frames)
+                aPcm16(principal32, pTmp, c.escala)
+                aPcm16(coros32, cTmp, c.escala)
+                require(pTmp.renameTo(c.pista(Pistas.VOZ_A)) && cTmp.renameTo(c.pista(Pistas.VOZ_B))) { "no se pudo guardar" }
+                reabrir(c, cantantes = false)
+                avisar("Listo: voz principal y coros separados.")
+            } catch (e: Throwable) {
+                Log.e(TAG, "coros", e)
+                c.pista(Pistas.VOZ_A).delete(); c.pista(Pistas.VOZ_B).delete()
+                if (e !is Decodificador.Cancelado) avisar("No se pudo separar los coros: ${e.message}")
+            } finally {
+                voz32.delete(); coros32.delete(); principal32.delete(); pTmp.delete(); cTmp.delete()
+                _tarea.value = null
+            }
+        }
+    }
+
+    /** Si la canción está abierta, la vuelve a abrir para usar las pistas nuevas (y fija el modo de voces). */
+    private fun reabrir(c: Cancion, cantantes: Boolean) {
+        alcance.launch(Dispatchers.Main) {
+            if (_reproductor.value?.cancion?.id == c.id) {
+                val sonaba = _reproduciendo.value
+                val pos = _reproductor.value?.posicion() ?: 0L
+                cerrarCancion()
+                Biblioteca.buscar(app, c.id)?.let {
+                    abrir(it)
+                    cambiarMezcla { m -> m.copy(cantantes = cantantes) }
+                    _reproductor.value?.saltar(pos)
+                    if (sonaba) reproducir()
+                }
+            }
+        }
+    }
+
+    /** Transcribe la letra de la canción (desde su voz) y la guarda sincronizada. */
+    fun generarLetra(c: Cancion, voz16: FloatArray? = null, precisa: Boolean = false) {
+        if (_tarea.value != null) { avisar("Espera a que termine lo que está en curso."); return }
+        cancelarTarea = false
+        val texto = if (precisa) "Mejorando la letra…" else "Escribiendo la letra…"
+        _tarea.value = Tarea(c.id, "letra", texto, 0f)
+        ServicioTrabajo.asegurar(app)
+        alcance.launch(Dispatchers.IO) {
+            try {
+                val t0 = System.currentTimeMillis()
+                val v16 = voz16 ?: com.isolatemusic.frequencies.audio.aMono16k(
+                    com.isolatemusic.frequencies.audio.monoPcm(c.pista(Pistas.VOZ), c.escala), c.frames)
+                val letra = com.isolatemusic.frequencies.audio.Letras.generar(app.assets, v16, hilosWhisper(), precisa, { p ->
+                    _tarea.value = Tarea(c.id, "letra", texto, p)
+                }, { cancelarTarea })
+                com.isolatemusic.frequencies.audio.Letras.guardar(c.carpeta, letra)
+                _letraVersion.value++
+                Log.i(TAG, "letra: ${letra.lineas.size} líneas en ${System.currentTimeMillis() - t0} ms")
+                if (letra.lineas.isEmpty()) avisar("No se encontró letra cantada en esta canción.")
+            } catch (e: Throwable) {
+                Log.e(TAG, "letra", e)
+                if (e !is Decodificador.Cancelado) avisar("No se pudo escribir la letra: ${e.message}")
+            } finally {
+                _tarea.value = null
+            }
+        }
+    }
+
+    fun cancelarTareaActual() { cancelarTarea = true }
+
+    /** Whisper rinde mejor solo en los núcleos grandes (mínimo 4). */
+    private fun hilosWhisper(): Int = maxOf(4, hilosSoloRapidos())
 
     fun cancelarSeparacion() { cancelar = true }
     fun olvidarTrabajo() { if (_trabajo.value?.activo != true) _trabajo.value = null }
@@ -273,9 +476,13 @@ object Motor {
         cerrarCancion()
         val r = Reproductor(c)
         r.alTerminar = { _reproduciendo.value = false }
-        _mezcla.value = Mezcla()
+        val guardado = leerMseb(c)
+        _mezcla.value = if (guardado != null) Mezcla(msebOn = guardado.first, mseb = guardado.second) else Mezcla()
         aplicar(r, _mezcla.value)
         _reproductor.value = r
+        _msebIa.value = null
+        // Primera vez que se abre: la IA ajusta el MSEB sola
+        if (guardado == null) ajustarMsebConIa()
     }
 
     fun cerrarCancion() {
@@ -285,15 +492,70 @@ object Motor {
     }
 
     fun cambiarMezcla(f: (Mezcla) -> Mezcla) {
-        val m = f(_mezcla.value)
+        val antes = _mezcla.value
+        val m = f(antes)
         _mezcla.value = m
-        _reproductor.value?.let { aplicar(it, m) }
+        _reproductor.value?.let { r ->
+            aplicar(r, m)
+            if (m.mseb != antes.mseb || m.msebOn != antes.msebOn) guardarMseb(r.cancion, m)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // MSEB (ajustes por canción + IA local)
+    // ------------------------------------------------------------------
+
+    private val _msebIa = MutableStateFlow<String?>(null)
+    /** Texto de lo que hizo la IA del MSEB ("Analizando…" mientras trabaja). */
+    val msebIa: StateFlow<String?> = _msebIa
+
+    private fun archivoMseb(c: Cancion) = File(c.carpeta, "mseb.json")
+
+    private fun guardarMseb(c: Cancion, m: Mezcla) {
+        try {
+            val j = org.json.JSONObject().put("on", m.msebOn)
+                .put("v", org.json.JSONArray(m.mseb.map { it.toDouble() }))
+            archivoMseb(c).writeText(j.toString())
+        } catch (_: Exception) {}
+    }
+
+    private fun leerMseb(c: Cancion): Pair<Boolean, List<Float>>? = try {
+        val j = org.json.JSONObject(archivoMseb(c).readText())
+        val a = j.getJSONArray("v")
+        j.getBoolean("on") to List(MsebInfo.N) { a.getDouble(it).toFloat() }
+    } catch (_: Exception) { null }
+
+    /** La IA analiza la canción y mueve los controles del MSEB. */
+    fun ajustarMsebConIa() {
+        val c = _reproductor.value?.cancion ?: return
+        if (_msebIa.value == "Analizando…") return
+        _msebIa.value = "Analizando…"
+        alcance.launch(Dispatchers.Default) {
+            try {
+                val t0 = System.currentTimeMillis()
+                val mez = monoPcm(c.original, c.escala)
+                val voz = monoPcm(c.pista(Pistas.VOZ), c.escala)
+                val bat = monoPcm(c.pista(Pistas.BATERIA), c.escala)
+                val v = IaMseb.analizar(mez, voz, { i -> mez(i) - voz(i) }, bat, c.frames)
+                Log.i(TAG, "IA MSEB en ${System.currentTimeMillis() - t0} ms: ${v.joinToString()}")
+                if (_reproductor.value?.cancion?.id == c.id) {
+                    cambiarMezcla { it.copy(msebOn = true, mseb = v.toList()) }
+                }
+                _msebIa.value = IaMseb.resumen(v)
+            } catch (e: Throwable) {
+                Log.e(TAG, "IA MSEB", e)
+                _msebIa.value = "No se pudo analizar: ${e.message}"
+            }
+        }
     }
 
     private fun aplicar(r: Reproductor, m: Mezcla) {
         m.gananciasPistas().copyInto(r.gananciaPista)
         m.gananciasBandas().copyInto(r.gananciaBanda)
         r.original = m.original
+        r.cantantes = m.cantantes
+        r.msebOn = m.msebOn
+        m.mseb.toFloatArray().copyInto(r.msebValores)
     }
 
     fun reproducir() {
@@ -350,7 +612,8 @@ object Motor {
         alcance.launch(Dispatchers.IO) {
             try {
                 val ruta = Exportador.exportarMezcla(
-                    app, r.cancion, m.gananciasPistas(), m.gananciasBandas(), m.original, m.descripcion(),
+                    app, r.cancion, m.gananciasPistas(), m.gananciasBandas(), m.original, m.cantantes,
+                    m.descripcion(r.cancion), if (m.msebOn) m.mseb.toFloatArray() else null,
                 ) { _exportando.value = it }
                 avisar("Guardado en $ruta")
             } catch (e: Exception) {
@@ -368,7 +631,7 @@ object Motor {
         _exportando.value = 0f
         alcance.launch(Dispatchers.IO) {
             try {
-                val rutas = Exportador.exportarPistas(app, r.cancion) { _exportando.value = it }
+                val rutas = Exportador.exportarPistas(app, r.cancion, _mezcla.value.cantantes) { _exportando.value = it }
                 avisar("Se guardaron ${rutas.size} pistas en Música/IsolateMusicFrequencies")
             } catch (e: Exception) {
                 Log.e(TAG, "exportar pistas", e)

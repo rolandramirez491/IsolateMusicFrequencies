@@ -1,11 +1,11 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
-// Firma de la versión release (archivo local, no se comparte).
+// Firma de la versiÃ³n release (archivo local, no se comparte).
 val firma = Properties().apply {
     val f = rootProject.file("firma/firma.properties"); if (f.exists()) f.inputStream().use { load(it) }
 }
@@ -20,8 +20,8 @@ android {
         applicationId = "com.isolatemusic.frequencies"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -53,7 +53,7 @@ android {
     }
     androidResources {
         // El modelo se lee directo del APK con mmap: no debe ir comprimido.
-        noCompress += listOf("onnx")
+        noCompress += listOf("onnx", "bin")
     }
     packaging {
         jniLibs { useLegacyPackaging = false }
@@ -72,4 +72,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.onnxruntime.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation("junit:junit:4.13.2")
 }

@@ -25,6 +25,13 @@ fun mapearPcm(f: File): ShortBuffer {
     }
 }
 
+/** Control "Voz" del MSEB: sube o baja las pistas de voz separadas. */
+fun aplicarVozMseb(g: FloatArray, valor: Float) {
+    if (valor == 0f) return
+    val f = Math.pow(10.0, (MsebInfo.VOZ_DB * valor / 100f) / 20.0).toFloat()
+    for (i in intArrayOf(Pistas.VOZ, Pistas.VOZ_A, Pistas.VOZ_B)) g[i] *= f
+}
+
 /** Limitador suave: deja pasar todo bajo 0,9 y redondea lo que se pasaría de 1. */
 fun limitar(x: Float): Float {
     val a = abs(x)
@@ -34,8 +41,95 @@ fun limitar(x: Float): Float {
 }
 
 /**
- * Motor de reproducción: mezcla las 6 pistas en tiempo real con su ganancia, pasa la mezcla
- * por el filtro de bandas y la manda a un AudioTrack. Todo cambio se aplica con rampa (sin clics).
+ * Suma las pistas de una canción con su ganancia (con rampa entre bloques).
+ * Si la voz está separada, las pistas 6/7 (Voz A / Voz B) se arman con la voz principal y los coros:
+ * - modo cantantes: A = principal·mP + coros·mF, B = principal·(1−mP) + coros·(1−mF) (máscaras de quién canta)
+ * - modo coros: A = principal, B = coros
+ * Una instancia por hilo (tiene lectores y búferes propios).
+ */
+class MotorMezcla(val cancion: Cancion) {
+    val frames = cancion.frames
+    val k = 1f / (cancion.escala * 32768f)
+    private val separadas = cancion.vocesSeparadas
+    private val coros = cancion.tieneCoros
+    private val lectores: Array<ShortBuffer?> = Array(Pistas.N) { i ->
+        val usar = when {
+            i == Pistas.VOZ -> !coros
+            i >= Pistas.VOZ_A -> coros
+            else -> true
+        }
+        if (usar) mapearPcm(cancion.pista(i)) else null
+    }
+    private val mascaras: MascarasVoces? = if (separadas) MascarasVoces.leer(cancion.mascaras) else null
+    private val tmp = ShortArray(8192 * 2)
+    val gAct = FloatArray(Pistas.N) { 1f }
+    var cantantesAct = true
+
+    /** Nivel RMS de cada pista en el último bloque (antes de su volumen). */
+    val nivel = FloatArray(Pistas.N)
+
+    fun fijar(g: FloatArray, cantantes: Boolean) { g.copyInto(gAct); cantantesAct = cantantes }
+
+    /** Mezcla [n] cuadros desde [pos] en [buf] (estéreo intercalado), rampa de gAct a [gObj]. */
+    fun mezclar(pos: Long, n: Int, buf: FloatArray, gObj: FloatArray, cantantes: Boolean) {
+        buf.fill(0f, 0, n * 2)
+        val inicio = (pos * 2).toInt()
+        val m = mascaras
+        val usarMasc = m != null && cantantes
+        val cambioModo = cantantes != cantantesAct
+        var rmsP = 0f; var rmsC = 0f; var rmsV = 0f
+        for (s in 0 until Pistas.N) {
+            val lec = lectores[s] ?: continue
+            lec.position(inicio)
+            lec.get(tmp, 0, n * 2)
+            var suma = 0.0
+            for (i in 0 until n * 2) { val v = tmp[i] * k; suma += v * v }
+            val rms = sqrt(suma / (n * 2)).toFloat()
+
+            val g0: Float; val g1: Float
+            val esVoz = s >= Pistas.VOZ_A || (s == Pistas.VOZ && separadas)
+            if (esVoz) {
+                // Voz A / Voz B salen de la voz principal (6) y los coros (7), o de la voz completa (3)
+                val a0 = gAct[Pistas.VOZ_A]; val b0 = gAct[Pistas.VOZ_B]
+                val a1 = gObj[Pistas.VOZ_A]; val b1 = gObj[Pistas.VOZ_B]
+                when (s) { Pistas.VOZ_A -> rmsP = rms; Pistas.VOZ_B -> rmsC = rms; else -> rmsV = rms }
+                val base = if (s == Pistas.VOZ_B) 0f else 1f
+                val arr = when { m == null -> null; s == Pistas.VOZ_B -> m.fondo; else -> m.principal }
+                val mod0 = if (cambioModo) cantantesAct else cantantes
+                // sin coros separados, "principal y coros" deja toda la voz en A
+                val w0 = if (arr != null && (mod0 || !coros)) m!!.en(arr, pos) else base
+                val w1 = if (arr != null && (cantantes || !coros)) m!!.en(arr, pos + n) else base
+                g0 = a0 * w0 + b0 * (1 - w0)
+                g1 = a1 * w1 + b1 * (1 - w1)
+            } else {
+                nivel[s] = max(rms, nivel[s] * 0.85f)
+                g0 = gAct[s]; g1 = gObj[s]
+            }
+            if (g0 == 0f && g1 == 0f) continue
+            for (i in 0 until n) {
+                val g = (g0 + (g1 - g0) * (i + 1) / n) * k
+                buf[2 * i] += tmp[2 * i] * g
+                buf[2 * i + 1] += tmp[2 * i + 1] * g
+            }
+        }
+        if (separadas) {
+            // Nivel de Voz A / Voz B
+            val wp = if (m != null && (usarMasc || !coros)) m.en(m.principal, pos) else 1f
+            val wf = if (usarMasc) m!!.en(m.fondo, pos) else 0f
+            val p2 = rmsP * rmsP + rmsV * rmsV
+            val la = sqrt(wp * wp * p2 + wf * wf * rmsC * rmsC)
+            val lb = sqrt((1 - wp) * (1 - wp) * p2 + (1 - wf) * (1 - wf) * rmsC * rmsC)
+            nivel[Pistas.VOZ_A] = max(la, nivel[Pistas.VOZ_A] * 0.85f)
+            nivel[Pistas.VOZ_B] = max(lb, nivel[Pistas.VOZ_B] * 0.85f)
+        }
+        gObj.copyInto(gAct)
+        cantantesAct = cantantes
+    }
+}
+
+/**
+ * Motor de reproducción: mezcla las pistas en tiempo real, pasa la mezcla por el filtro de bandas
+ * y la manda a un AudioTrack. Todo cambio se aplica con rampa (sin clics).
  */
 class Reproductor(val cancion: Cancion) {
     companion object {
@@ -44,10 +138,10 @@ class Reproductor(val cancion: Cancion) {
         const val ANALISIS = 4096
     }
 
-    private val pistas: Array<ShortBuffer> = Array(Pistas.N) { mapearPcm(cancion.pista(it)) }
+    private val motor = MotorMezcla(cancion)
     private val bufOriginal: ShortBuffer = mapearPcm(cancion.original)
     val frames: Long = cancion.frames
-    private val k = 1f / (cancion.escala * 32768f)
+    private val k = motor.k
 
     /** Ganancia lineal de cada pista (0 = apagada). La escribe la UI. */
     val gananciaPista = FloatArray(Pistas.N) { 1f }
@@ -55,9 +149,14 @@ class Reproductor(val cancion: Cancion) {
     val gananciaBanda = FloatArray(Bandas.N) { 1f }
     /** true = se escucha la canción original sin tocar (comparar A/B). */
     @Volatile var original = false
+    /** true = Voz A/B por cantante; false = voz principal / coros. */
+    @Volatile var cantantes = true
+    /** MSEB encendido y sus 10 controles (−100..100). */
+    @Volatile var msebOn = true
+    val msebValores = FloatArray(MsebInfo.N)
 
     /** Nivel (RMS) de cada pista, para los medidores. */
-    val nivel = FloatArray(Pistas.N)
+    val nivel: FloatArray get() = motor.nivel
     /** Últimas muestras de salida (mono) para el analizador de espectro. */
     val anillo = FloatArray(ANALISIS)
     @Volatile var anilloPos = 0
@@ -142,15 +241,16 @@ class Reproductor(val cancion: Cancion) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val buf = FloatArray(BLOQUE * 2)
         val tmp = ShortArray(BLOQUE * 2)
-        val gAct = FloatArray(Pistas.N) { gananciaPista[it] }
         val gObj = FloatArray(Pistas.N)
         val bObj = FloatArray(Bandas.N)
         var oAct = if (original) 1f else 0f
+        motor.fijar(gananciaPista, cantantes)
         val filtro = FiltroBandas(SR.toDouble())
         filtro.fijar(gananciaBanda)
-        val lectores = Array(Pistas.N) { pistas[it].duplicate() }
+        val mseb = Mseb(SR.toDouble())
+        val vMseb = FloatArray(MsebInfo.N)
         val lectorOriginal = bufOriginal.duplicate()
-        var pendiente = 0      // muestras de buf aún sin escribir
+        var pendiente = 0
         var escritas = 0
         var esperaFin = 0
 
@@ -169,6 +269,7 @@ class Reproductor(val cancion: Cancion) {
                 baseCabeza = cabeza()
                 pendiente = 0; escritas = 0
                 filtro.reiniciar()
+                mseb.reiniciar()
                 pedidoSalto = -1
                 if (sonaba) track.play()
                 continue
@@ -177,7 +278,6 @@ class Reproductor(val cancion: Cancion) {
             if (pendiente == 0) {
                 val n = min(BLOQUE.toLong(), frames - posLectura).toInt()
                 if (n <= 0) {
-                    // Fin de la canción: esperar a que suene lo que queda en el búfer (máx. 1 s).
                     esperaFin++
                     if (posicion() >= frames - 1 || esperaFin > 100 ||
                         track.playState != AudioTrack.PLAYSTATE_PLAYING) {
@@ -190,11 +290,14 @@ class Reproductor(val cancion: Cancion) {
                     continue
                 }
                 esperaFin = 0
-                mezclar(n, buf, tmp, gAct, gObj, lectores)
+                gananciaPista.copyInto(gObj)
+                val on = msebOn
+                if (on) aplicarVozMseb(gObj, msebValores[MsebInfo.VOZ])
+                motor.mezclar(posLectura, n, buf, gObj, cantantes)
                 for (b in 0 until Bandas.N) bObj[b] = gananciaBanda[b]
                 filtro.procesar(buf, n, bObj)
+                if (on) { msebValores.copyInto(vMseb); mseb.procesar(buf, n, vMseb) }
 
-                // Original (A/B) con fundido
                 val oObj = if (original) 1f else 0f
                 if (oAct > 0f || oObj > 0f) {
                     lectorOriginal.position((posLectura * 2).toInt())
@@ -225,33 +328,6 @@ class Reproductor(val cancion: Cancion) {
             if (w < 0) { Thread.sleep(10); continue }
             escritas += w; pendiente -= w
             if (pendiente > 0) Thread.sleep(5)
-        }
-    }
-
-    private fun mezclar(
-        n: Int, buf: FloatArray, tmp: ShortArray, gAct: FloatArray, gObj: FloatArray,
-        lectores: Array<ShortBuffer>,
-    ) {
-        buf.fill(0f, 0, n * 2)
-        val inicio = (posLectura * 2).toInt()
-        for (s in 0 until Pistas.N) {
-            val lec = lectores[s]
-            lec.position(inicio)
-            lec.get(tmp, 0, n * 2)
-            var suma = 0.0
-            for (i in 0 until n * 2) { val v = tmp[i] * k; suma += v * v }
-            val rms = sqrt(suma / (n * 2)).toFloat()
-            nivel[s] = max(rms, nivel[s] * 0.85f)
-
-            gObj[s] = gananciaPista[s]
-            val g0 = gAct[s]; val g1 = gObj[s]
-            if (g0 == 0f && g1 == 0f) continue
-            for (i in 0 until n) {
-                val g = (g0 + (g1 - g0) * (i + 1) / n) * k
-                buf[2 * i] += tmp[2 * i] * g
-                buf[2 * i + 1] += tmp[2 * i + 1] * g
-            }
-            gAct[s] = g1
         }
     }
 }
