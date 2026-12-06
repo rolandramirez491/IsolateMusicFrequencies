@@ -44,20 +44,26 @@ class ServicioTrabajo : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         crearCanal()
-        actualizar(Motor.trabajo.value, Motor.tarea.value, Motor.reproduciendo.value, Motor.reproductor.value?.cancion?.titulo)
+        actualizar(Motor.trabajo.value, Motor.tarea.value, Motor.reproduciendo.value, Motor.reproductor.value?.cancion?.titulo, Motor.loteMqa.value)
         if (observador == null) {
             observador = Motor.alcance.launch(Dispatchers.Main) {
-                combine(Motor.trabajo, Motor.tarea, Motor.reproduciendo, Motor.reproductor) { t, ta, r, rep ->
-                    actualizar(t, ta, r, rep?.cancion?.titulo)
+                combine(Motor.trabajo, Motor.tarea, Motor.reproduciendo, Motor.reproductor, Motor.loteMqa) { t, ta, r, rep, l ->
+                    actualizar(t, ta, r, rep?.cancion?.titulo, l)
                 }.collect { }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun actualizar(t: Trabajo?, tarea: Tarea?, sonando: Boolean, tituloSonando: String?) {
-        val procesando = t?.activo == true || tarea != null
+    private fun actualizar(t: Trabajo?, tarea: Tarea?, sonando: Boolean, tituloSonando: String?, lote: Motor.LoteMqa? = null) {
+        val mqa = lote != null && !lote.terminado
+        val procesando = t?.activo == true || tarea != null || mqa
         if (!procesando && !sonando) {
+            // Android exige startForeground() aunque no haya nada que hacer: si no, cierra la app
+            if (tipoActual == -1) try {
+                ServiceCompat.startForeground(this, ID, notificacion(t, tarea, false, false, null, null),
+                    if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } catch (_: Exception) {}
             soltarWake()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -68,7 +74,7 @@ class ServicioTrabajo : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         if (sonando) tipo = tipo or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 
-        val n = notificacion(t, tarea, procesando, sonando, tituloSonando)
+        val n = notificacion(t, tarea, procesando, sonando, tituloSonando, if (mqa) lote else null)
         if (tipo != tipoActual) {
             try {
                 ServiceCompat.startForeground(this, ID, n, tipo)
@@ -82,7 +88,7 @@ class ServicioTrabajo : Service() {
         if (procesando) tomarWake() else soltarWake()
     }
 
-    private fun notificacion(t: Trabajo?, tarea: Tarea?, procesando: Boolean, sonando: Boolean, tituloSonando: String?): Notification {
+    private fun notificacion(t: Trabajo?, tarea: Tarea?, procesando: Boolean, sonando: Boolean, tituloSonando: String?, lote: Motor.LoteMqa?): Notification {
         val abrir = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -93,7 +99,12 @@ class ServicioTrabajo : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-        if (procesando && t?.activo != true && tarea != null) {
+        if (lote != null && t?.activo != true && tarea == null) {
+            val p = (lote.hecho + lote.progreso) / lote.total
+            b.setContentTitle("Desdoblando MQA ${lote.hecho + 1} de ${lote.total}")
+                .setContentText("${lote.actual} · ${(lote.progreso * 100).toInt()} %")
+                .setProgress(1000, (p * 1000).toInt(), false)
+        } else if (procesando && t?.activo != true && tarea != null) {
             b.setContentTitle(tarea.texto)
                 .setContentText("${(tarea.progreso * 100).toInt()} %")
                 .setProgress(1000, (tarea.progreso * 1000).toInt(), false)
