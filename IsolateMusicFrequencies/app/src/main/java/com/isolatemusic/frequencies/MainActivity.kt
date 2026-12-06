@@ -30,6 +30,10 @@ class MainActivity : ComponentActivity() {
         if (i == null) return
         // Opciones para pruebas por adb
         i.getIntExtra("hilos", 0).let { if (it > 0) Motor.hilosModelo = it }
+        // adb: --es letra <id> vuelve a escribir la letra de esa canción
+        i.getStringExtra("letra")?.let { id ->
+            Biblioteca.buscar(this, id)?.let { c -> Motor.abrir(c); Nav.ir(Pantalla.Mezclador(c.id)); Motor.generarLetra(c) }
+        }
         i.getStringExtra("abrir")?.let { id ->
             Biblioteca.buscar(this, id)?.let { c -> Motor.abrir(c); Nav.ir(Pantalla.Mezclador(c.id)) }
         }

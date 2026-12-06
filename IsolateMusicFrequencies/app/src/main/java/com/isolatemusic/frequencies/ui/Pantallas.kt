@@ -708,15 +708,15 @@ private suspend fun bucleVivo(
 @Composable
 private fun SeccionVoces(c: Cancion, m: Mezcla, tarea: Tarea?) {
     if (c.vocesSeparadas) {
+        Text("Separar la voz por:", color = TextoSuave, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Separar la voz por:", color = TextoSuave, fontSize = 13.sp)
             FilterChip(
                 selected = m.cantantes, onClick = { Motor.cambiarMezcla { it.copy(cantantes = true) } },
-                label = { Text("Cantantes") },
+                label = { Text("Cantantes", maxLines = 1) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFF4D8D), selectedLabelColor = Color.Black),
             )
             FilterChip(
@@ -725,7 +725,7 @@ private fun SeccionVoces(c: Cancion, m: Mezcla, tarea: Tarea?) {
                     if (c.tieneCoros) Motor.cambiarMezcla { it.copy(cantantes = false) }
                     else if (tarea == null) Motor.separarCoros(c)
                 },
-                label = { Text("Principal y coros") },
+                label = { Text("Principal y coros", maxLines = 1) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFF4D8D), selectedLabelColor = Color.Black),
             )
         }
@@ -880,17 +880,10 @@ private fun FilaMseb(i: Int, valor: Float, activo: Boolean) {
         Motor.cambiarMezcla { it.copy(mseb = it.mseb.con(i, r)) }
     }
     val tenue = if (activo) 1f else 0.4f
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(MsebInfo.IZQUIERDA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 12.sp,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${MsebInfo.TITULOS[i]}: ${valor.roundToInt()}", color = Color.White.copy(alpha = tenue), fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.4f), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(MsebInfo.DERECHA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 12.sp,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("${MsebInfo.TITULOS[i]}: ${valor.roundToInt()}", color = Color.White.copy(alpha = tenue), fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("−", color = Amarillo.copy(alpha = tenue), fontSize = 26.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(CircleShape).clickable { poner(valor - 5) }.padding(horizontal = 10.dp))
@@ -901,6 +894,11 @@ private fun FilaMseb(i: Int, valor: Float, activo: Boolean) {
             )
             Text("+", color = Amarillo.copy(alpha = tenue), fontSize = 26.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(CircleShape).clickable { poner(valor + 5) }.padding(horizontal = 10.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+            Text(MsebInfo.IZQUIERDA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(MsebInfo.DERECHA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 11.sp, modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }
