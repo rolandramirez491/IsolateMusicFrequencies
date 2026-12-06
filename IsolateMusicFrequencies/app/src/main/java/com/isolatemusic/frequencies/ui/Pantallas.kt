@@ -1031,60 +1031,111 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                 return@Column
             }
             val (a, b) = datos
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Box(Modifier.size(12.dp).background(colA)); Text("  ${a.nombre}", color = Color.White, fontSize = 12.sp)
+            Text("Solo se muestra lo que cambia: la desdoblada (${b.nombre.substringAfter("(").substringBefore(")")}) " +
+                "menos el MQA original (${a.nombre.substringAfter("(").substringBefore(")")}).",
+                color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            val lim = a.sr / 2.0
+            // Diferencia por frecuencia (mismas bandas de sexto de octava en las dos)
+            val fd = ArrayList<Double>(); val dd = ArrayList<Double>()
+            for (i in b.f.indices) {
+                if (b.f[i] > lim * 0.999) break
+                val j = a.f.indices.firstOrNull { kotlin.math.abs(a.f[it] - b.f[i]) < 0.5 } ?: continue
+                fd += b.f[i]; dd += b.db[i] - a.db[j]
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(colB)); Text("  ${b.nombre}", color = Color.White, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            val fMin = 20.0
-            val fMax = maxOf(a.sr, b.sr) / 2.0
-            val todos = a.db + b.db
-            val yMax = (todos.maxOrNull() ?: 0.0) + 3
-            val yMin = yMax - 110
-            Canvas(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF15151A))) {
-                val w = size.width; val h = size.height
-                fun x(f: Double) = (kotlin.math.ln(f / fMin) / kotlin.math.ln(fMax / fMin) * w).toFloat()
-                fun y(d: Double) = ((yMax - d.coerceIn(yMin, yMax)) / (yMax - yMin) * h).toFloat()
-                val texto = android.graphics.Paint().apply { color = 0xFF9A9AA5.toInt(); textSize = 26f; isAntiAlias = true }
-                for (f in doubleArrayOf(100.0, 1000.0, 10000.0, 100000.0)) if (f < fMax) {
-                    drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
-                    drawContext.canvas.nativeCanvas.drawText(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", x(f) + 4, h - 6, texto)
-                }
-                var d = Math.ceil(yMin / 20) * 20
-                while (d < yMax) {
-                    drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(d)), androidx.compose.ui.geometry.Offset(w, y(d)), 1f)
-                    drawContext.canvas.nativeCanvas.drawText("${d.toInt()} dB", 6f, y(d) - 4, texto)
-                    d += 20
-                }
-                // límite de la original (su Nyquist)
-                val lim = a.sr / 2.0
-                if (lim < fMax) {
-                    drawLine(Color(0xFFFF4D6D), androidx.compose.ui.geometry.Offset(x(lim), 0f), androidx.compose.ui.geometry.Offset(x(lim), h), 2f,
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
-                    drawContext.canvas.nativeCanvas.drawText("límite original ${"%.2f".format(lim / 1000)} kHz", x(lim) - 250, 30f,
-                        android.graphics.Paint(texto).apply { color = 0xFFFF4D6D.toInt() })
-                }
-                for ((cv, col) in listOf(a to colA, b to colB)) {
-                    val p = androidx.compose.ui.graphics.Path()
-                    for (i in cv.f.indices) { val px = x(cv.f[i]); val py = y(cv.db[i]); if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-                    drawPath(p, col, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
-                }
-            }
-            // Resumen con números
             fun media(cv: CurvaEspectro, f0: Double, f1: Double): Double? {
                 val v = cv.f.indices.filter { cv.f[it] in f0..f1 }.map { cv.db[it] }
                 return if (v.isEmpty()) null else v.average()
             }
-            val musica = media(b, 1000.0, 8000.0)
-            val arriba = media(b, a.sr / 2.0 * 1.1, b.sr / 2.0)
-            val difMusica = (media(b, 100.0, 15000.0) ?: 0.0) - (media(a, 100.0, 15000.0) ?: 0.0)
-            val difAgudos = (media(b, 15000.0, a.sr / 2.0 * 0.95) ?: 0.0) - (media(a, 15000.0, a.sr / 2.0 * 0.95) ?: 0.0)
+            val musica = media(b, 1000.0, 8000.0) ?: 0.0
+            val etiqueta = android.graphics.Paint().apply { color = 0xFF9A9AA5.toInt(); textSize = 26f; isAntiAlias = true }
+            val verde = Color(0xFF3DDC84); val rojo = Color(0xFFFF4D6D); val gris = Color(0xFF6A6A75)
+            fun pasoBonito(x: Double): Double = listOf(0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0).firstOrNull { it >= x } ?: (Math.ceil(x / 10) * 10)
+
+            // 1) Diferencia hasta el límite de la original, con zoom automático
+            val maxAbs = dd.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0
+            val esc = pasoBonito(maxOf(0.5, maxAbs * 1.15))
+            // Lo igual no se dibuja: el eje empieza un poco antes de la primera banda que cambia (≥ 0,2 dB)
+            val umbral = maxOf(0.2, maxAbs * 0.03)
+            val primera = dd.indices.firstOrNull { kotlin.math.abs(dd[it]) >= umbral }
+            val fIni = if (primera == null) 20.0 else maxOf(20.0, fd[primera] / 1.6)
+            fun fmtF(f: Double) = if (f >= 1000) "%.1f kHz".format(f / 1000) else "%.0f Hz".format(f)
+            Spacer(Modifier.height(10.dp))
+            Text("1) Diferencia de ${fmtF(fIni)} a ${"%.2f".format(lim / 1000)} kHz (zoom ±${if (esc < 1) "%.2f".format(esc) else "%.0f".format(esc)} dB)",
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (fIni > 20.0) Text("De 20 Hz a ${fmtF(fIni)} las dos son iguales: no se dibuja.", color = TextoSuave, fontSize = 12.sp)
+            Canvas(Modifier.fillMaxWidth().height(200.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
+                val w = size.width; val h = size.height
+                fun x(f: Double) = (kotlin.math.ln(f / fIni) / kotlin.math.ln(lim / fIni) * w).toFloat()
+                fun y(d: Double) = ((esc - d.coerceIn(-esc, esc)) / (2 * esc) * h).toFloat()
+                val marcas = doubleArrayOf(50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 15000.0, 20000.0)
+                    .filter { it > fIni * 1.05 && it < lim * 0.97 }.let { m -> if (m.size > 6) m.filterIndexed { i, _ -> i % 2 == 0 } else m }
+                for (f in marcas) {
+                    drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
+                    drawContext.canvas.nativeCanvas.drawText(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", x(f) + 4, h - 6, etiqueta)
+                }
+                for (v in doubleArrayOf(-esc, -esc / 2, esc / 2, esc)) {
+                    drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(w, y(v)), 1f)
+                    drawContext.canvas.nativeCanvas.drawText("${if (v > 0) "+" else ""}${if (esc < 2) "%.2f".format(v) else "%.1f".format(v)} dB", 6f, y(v) + (if (v > 0) 26f else -6f), etiqueta)
+                }
+                drawLine(Color(0xFF8A8A95), androidx.compose.ui.geometry.Offset(0f, y(0.0)), androidx.compose.ui.geometry.Offset(w, y(0.0)), 2f)
+                drawContext.canvas.nativeCanvas.drawText("0 dB = igual", w - 200f, y(0.0) - 8, etiqueta)
+                // relleno: verde donde la desdoblada tiene más, rojo donde tiene menos; gris si es casi igual
+                for (i in 0 until fd.size - 1) {
+                    if (fd[i + 1] < fIni) continue
+                    val x0 = x(maxOf(fd[i], fIni)); val x1 = x(fd[i + 1])
+                    val m = (dd[i] + dd[i + 1]) / 2
+                    val col = if (kotlin.math.abs(m) < esc * 0.05) gris else if (m > 0) verde else rojo
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x0, y(0.0)); lineTo(x0, y(dd[i])); lineTo(x1, y(dd[i + 1])); lineTo(x1, y(0.0)); close()
+                    }
+                    drawPath(p, col.copy(alpha = 0.35f))
+                    drawLine(col, androidx.compose.ui.geometry.Offset(x0, y(dd[i])), androidx.compose.ui.geometry.Offset(x1, y(dd[i + 1])), 4f)
+                }
+            }
+
+            // 2) Lo que solo existe en la desdoblada (por encima del límite de la original)
+            val fs2 = b.f.indices.filter { b.f[it] > lim * 1.001 }
+            if (fs2.size >= 2) {
+                val rel = fs2.map { b.db[it] - musica }
+                val top = (rel.max() / 5).let { Math.ceil(it) * 5 } + 5
+                val bot = (rel.min() / 5).let { Math.floor(it) * 5 } - 5
+                Spacer(Modifier.height(10.dp))
+                Text("2) Solo en la desdoblada: de ${"%.2f".format(lim / 1000)} a ${"%.1f".format(b.sr / 2000.0)} kHz (dB respecto a la música)",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Canvas(Modifier.fillMaxWidth().height(170.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
+                    val w = size.width; val h = size.height
+                    val f0 = lim; val f1 = b.sr / 2.0
+                    fun x(f: Double) = (kotlin.math.ln(f / f0) / kotlin.math.ln(f1 / f0) * w).toFloat()
+                    fun y(d: Double) = ((top - d.coerceIn(bot, top)) / (top - bot) * h).toFloat()
+                    for (f in doubleArrayOf(30000.0, 50000.0, 100000.0)) if (f in f0..f1) {
+                        drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
+                        drawContext.canvas.nativeCanvas.drawText("${(f / 1000).toInt()}k", x(f) + 4, h - 6, etiqueta)
+                    }
+                    val pasoY = pasoBonito((top - bot) / 4)
+                    var v = Math.ceil(bot / pasoY) * pasoY
+                    while (v <= top) {
+                        drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(w, y(v)), 1f)
+                        drawContext.canvas.nativeCanvas.drawText("${v.toInt()} dB", 6f, y(v) - 4, etiqueta)
+                        v += pasoY
+                    }
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x(b.f[fs2[0]]), h)
+                        for ((k, i) in fs2.withIndex()) lineTo(x(b.f[i]), y(rel[k]))
+                        lineTo(x(b.f[fs2.last()]), h); close()
+                    }
+                    drawPath(p, colB.copy(alpha = 0.35f))
+                    val q = androidx.compose.ui.graphics.Path()
+                    for ((k, i) in fs2.withIndex()) { if (k == 0) q.moveTo(x(b.f[i]), y(rel[k])) else q.lineTo(x(b.f[i]), y(rel[k])) }
+                    drawPath(q, colB, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
+                }
+            }
+            // Resumen con números
+            val masDif = dd.indices.maxByOrNull { kotlin.math.abs(dd[it]) }
+            val iguales = dd.count { kotlin.math.abs(it) < 0.1 }
             val texto = buildString {
-                append("Hasta 15 kHz las curvas difieren ${"%+.1f".format(difMusica)} dB y de 15 a ${"%.0f".format(a.sr / 2000.0)} kHz ${"%+.1f".format(difAgudos)} dB. ")
-                if (arriba != null && musica != null)
-                    append("Por encima de ${"%.2f".format(a.sr / 2000.0)} kHz la desdoblada tiene contenido a ${"%.0f".format(musica - arriba)} dB por debajo de la música: es lo que agrega el renderizador MQA con el filtro del estudio.")
+                append("$iguales de ${dd.size} bandas quedan iguales (menos de 0,1 dB). ")
+                if (masDif != null) append("La mayor diferencia es ${"%+.1f".format(dd[masDif])} dB en ${if (fd[masDif] >= 1000) "%.1f kHz".format(fd[masDif] / 1000) else "%.0f Hz".format(fd[masDif])}. ")
+                if (fs2.isNotEmpty()) append("Por encima de ${"%.2f".format(lim / 1000)} kHz la desdoblada agrega contenido que llega hasta ${"%.0f".format(fs2.maxOf { b.db[it] } - musica)} dB respecto a la música (filtro del renderizador MQA).")
             }
             Text(texto, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
