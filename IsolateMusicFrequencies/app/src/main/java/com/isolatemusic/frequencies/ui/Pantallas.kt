@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -568,6 +569,10 @@ fun PantallaMezclador(id: String) {
                 color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
             )
         }
+
+        // --- Espectro MQA vs sin MQA (lo último, abajo del todo) ---
+        Spacer(Modifier.height(16.dp))
+        SeccionEspectros(id, exportando)
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -967,6 +972,105 @@ private fun FilaMseb(i: Int, valor: Float, activo: Boolean) {
             Text(MsebInfo.IZQUIERDA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 11.sp, modifier = Modifier.weight(1f))
             Text(MsebInfo.DERECHA[i], color = TextoSuave.copy(alpha = tenue), fontSize = 11.sp, modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+    }
+}
+
+
+// ----------------------------------------------------------------------
+// Espectro MQA vs sin MQA
+// ----------------------------------------------------------------------
+
+private class CurvaEspectro(val nombre: String, val sr: Int, val f: DoubleArray, val db: DoubleArray)
+
+private fun leerEspectros(c: Cancion): Pair<CurvaEspectro, CurvaEspectro>? = try {
+    val j = org.json.JSONObject(com.isolatemusic.frequencies.audio.Espectro.archivo(c.carpeta).readText())
+    fun curva(o: org.json.JSONObject): CurvaEspectro {
+        val f = o.getJSONArray("f"); val d = o.getJSONArray("db")
+        return CurvaEspectro(o.getString("nombre"), o.getInt("sr"), DoubleArray(f.length()) { f.getDouble(it) }, DoubleArray(d.length()) { d.getDouble(it) })
+    }
+    Pair(curva(j.getJSONObject("original")), curva(j.getJSONObject("guardada")))
+} catch (_: Exception) { null }
+
+@Composable
+private fun SeccionEspectros(id: String, exportando: Float?) {
+    // se vuelve a leer la canción al terminar de guardar (el origen y los espectros pueden ser nuevos)
+    val c = remember(id, exportando) { Biblioteca.buscar(Motor.app, id) } ?: return
+    val datos = remember(id, exportando) { if (exportando == null) leerEspectros(c) else null }
+    val esMqa = c.origen?.esMqa == true
+    val colA = Amarillo
+    val colB = Turquesa
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Espectro MQA vs sin MQA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            if (datos == null) {
+                Text(
+                    if (exportando != null) "Calculando mientras se guarda…"
+                    else "Toca \"💾 Guardar canción con MSEB\" y aquí aparecen los dos espectros: la canción original" +
+                        (if (esMqa) " (con MQA)" else "") + " y la guardada.",
+                    color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+                return@Column
+            }
+            val (a, b) = datos
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Box(Modifier.size(12.dp).background(colA)); Text("  ${a.nombre}", color = Color.White, fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).background(colB)); Text("  ${b.nombre}", color = Color.White, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            val fMin = 20.0
+            val fMax = maxOf(a.sr, b.sr) / 2.0
+            val todos = a.db + b.db
+            val yMax = (todos.maxOrNull() ?: 0.0) + 3
+            val yMin = yMax - 110
+            Canvas(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF15151A))) {
+                val w = size.width; val h = size.height
+                fun x(f: Double) = (kotlin.math.ln(f / fMin) / kotlin.math.ln(fMax / fMin) * w).toFloat()
+                fun y(d: Double) = ((yMax - d.coerceIn(yMin, yMax)) / (yMax - yMin) * h).toFloat()
+                val texto = android.graphics.Paint().apply { color = 0xFF9A9AA5.toInt(); textSize = 26f; isAntiAlias = true }
+                for (f in doubleArrayOf(100.0, 1000.0, 10000.0, 100000.0)) if (f < fMax) {
+                    drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
+                    drawContext.canvas.nativeCanvas.drawText(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", x(f) + 4, h - 6, texto)
+                }
+                var d = Math.ceil(yMin / 20) * 20
+                while (d < yMax) {
+                    drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(d)), androidx.compose.ui.geometry.Offset(w, y(d)), 1f)
+                    drawContext.canvas.nativeCanvas.drawText("${d.toInt()} dB", 6f, y(d) - 4, texto)
+                    d += 20
+                }
+                // límite de la original (su Nyquist)
+                val lim = a.sr / 2.0
+                if (lim < fMax) {
+                    drawLine(Color(0xFFFF4D6D), androidx.compose.ui.geometry.Offset(x(lim), 0f), androidx.compose.ui.geometry.Offset(x(lim), h), 2f,
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                    drawContext.canvas.nativeCanvas.drawText("límite original ${"%.2f".format(lim / 1000)} kHz", x(lim) - 250, 30f,
+                        android.graphics.Paint(texto).apply { color = 0xFFFF4D6D.toInt() })
+                }
+                for ((cv, col) in listOf(a to colA, b to colB)) {
+                    val p = androidx.compose.ui.graphics.Path()
+                    for (i in cv.f.indices) { val px = x(cv.f[i]); val py = y(cv.db[i]); if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+                    drawPath(p, col, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                }
+            }
+            // Resumen con números
+            fun media(cv: CurvaEspectro, f0: Double, f1: Double): Double? {
+                val v = cv.f.indices.filter { cv.f[it] in f0..f1 }.map { cv.db[it] }
+                return if (v.isEmpty()) null else v.average()
+            }
+            val musica = media(b, 1000.0, 8000.0)
+            val arriba = media(b, a.sr / 2.0 * 1.1, b.sr / 2.0)
+            val difMusica = (media(b, 100.0, 15000.0) ?: 0.0) - (media(a, 100.0, 15000.0) ?: 0.0)
+            val texto = buildString {
+                append("Hasta ${"%.0f".format(a.sr / 2000.0)} kHz las dos curvas difieren en promedio ${"%+.1f".format(difMusica)} dB (eso es el MSEB). ")
+                if (arriba != null && musica != null) {
+                    append("Por encima del límite de la original, la guardada está ${"%.0f".format(musica - arriba)} dB por debajo de la música: ")
+                    append(if (musica - arriba > 60) "ahí no hay información musical, solo el filtro del sobremuestreo." else "ahí sí hay contenido.")
+                }
+                c.origen?.let { o -> if (o.esMqa) append(" El MQA de esta canción declara un máster de ${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz.") }
+            }
+            Text(texto, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

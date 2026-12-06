@@ -1,4 +1,4 @@
-﻿package com.isolatemusic.frequencies.audio
+package com.isolatemusic.frequencies.audio
 
 import android.content.Context
 import android.media.MediaCodec
@@ -27,11 +27,22 @@ import kotlin.math.roundToLong
 /** De dónde salió la canción y en qué formato estaba (para guardar el resultado igual). */
 data class Origen(
     val uri: String, val formato: String, val mime: String, val sr: Int, val bits: Int, val canales: Int, val kbps: Int,
+    /** Frecuencia original que declara el MQA (0 = no es MQA). */
+    val mqaOriginal: Int = 0,
 ) {
-    fun json(): JSONObject = JSONObject().put("uri", uri).put("formato", formato).put("mime", mime)
-        .put("sr", sr).put("bits", bits).put("canales", canales).put("kbps", kbps)
+    val esMqa: Boolean get() = mqaOriginal > 0
+    /** MQA: se guarda como lo entrega un DAC MQA, 24 bits a 8× (352,8 kHz desde 44,1; 384 kHz desde 48). */
+    val srGuardado: Int get() = if (esMqa && sr <= 48000) sr * 8 else sr
 
-    val texto: String get() = when (formato) {
+    fun json(): JSONObject = JSONObject().put("uri", uri).put("formato", formato).put("mime", mime)
+        .put("sr", sr).put("bits", bits).put("canales", canales).put("kbps", kbps).put("mqa", mqaOriginal)
+
+    val texto: String get() = when {
+        esMqa -> "MQA $bits bits / ${khz(sr)} kHz (máster de ${khz(mqaOriginal)} kHz) → FLAC 24 bits / ${khz(srGuardado)} kHz"
+        else -> textoNormal
+    }
+
+    private val textoNormal: String get() = when (formato) {
         "flac" -> "FLAC $bits bits / ${khz(sr)} kHz"
         "wav" -> "WAV $bits bits / ${khz(sr)} kHz"
         "m4a" -> "M4A (AAC ${if (kbps > 0) "$kbps kbps" else ""}) / ${khz(sr)} kHz"
@@ -44,7 +55,7 @@ data class Origen(
         fun de(j: JSONObject?): Origen? = j?.let {
             try {
                 Origen(it.getString("uri"), it.getString("formato"), it.optString("mime"), it.getInt("sr"),
-                    it.getInt("bits"), it.getInt("canales"), it.optInt("kbps"))
+                    it.getInt("bits"), it.getInt("canales"), it.optInt("kbps"), it.optInt("mqa"))
             } catch (_: Exception) { null }
         }
     }
@@ -63,7 +74,10 @@ object Origenes {
         // FLAC por su firma (algunos teléfonos, como el OPPO, dicen "audio/raw" para un FLAC)
         try {
             val inf = LectorFlac.leerInfo(abrir(ctx, uri))
-            return Origen(uri.toString(), "flac", MediaFormat.MIMETYPE_AUDIO_FLAC, inf.sr, inf.bits, inf.canales.coerceIn(1, 2), 0)
+            val mqa = try { Mqa.detectar(abrir(ctx, uri)) } catch (e: Exception) { Log.w(TAG, "MQA", e); null }
+            if (mqa != null) Log.i(TAG, "MQA: original ${mqa.frecuenciaOriginal} Hz, portadora ${mqa.portadora} Hz")
+            return Origen(uri.toString(), "flac", MediaFormat.MIMETYPE_AUDIO_FLAC, inf.sr, inf.bits, inf.canales.coerceIn(1, 2), 0,
+                mqa?.let { if (it.frecuenciaOriginal > 0) it.frecuenciaOriginal else inf.sr } ?: 0)
         } catch (_: Exception) {}
         val ex = MediaExtractor()
         try {
@@ -177,6 +191,8 @@ object Guardador {
             else -> FuenteF32.decodificar(ctx, uri, tmp) { progreso(0.25f * it) }
         }
         val sr = fuente.sr
+        // MQA: 24 bits a 8× la frecuencia, como lo entrega un DAC/renderer MQA
+        val srSalida = if (origen?.esMqa == true && origen.formato == "flac" && sr <= 48000) sr * 8 else sr
         Log.i(TAG, "fuente ${fuente.javaClass.simpleName} $sr Hz ${fuente.bits} bits, intactas=$intactas")
 
         // 2) Diferencia que hacen las pistas (a 44,1 kHz → frecuencia original)
@@ -217,19 +233,23 @@ object Guardador {
             }
             else -> {
                 archivo = File(tmp, "salida.flac")
-                val bits = if (formato == "flac") (origen?.bits ?: fuente.bits).coerceIn(8, 24) else 16
+                val bits = if (origen?.esMqa == true) 24 else if (formato == "flac") (origen?.bits ?: fuente.bits).coerceIn(8, 24) else 16
                 val metas = when {
                     fuente is FuenteFlac -> fuente.lector.info.bloques
                     uri != null -> metadatosDe(ctx, uri)
                     else -> emptyList()
                 }
-                salida = SalidaFlac(archivo, sr, canalesSalida, bits, metas)
+                salida = SalidaFlac(archivo, srSalida, canalesSalida, bits, metas)
                 ext = "flac"; mimeSalida = "audio/flac"
             }
         }
         val archivoFinal = if (salida is SalidaFlac) salida.archivo else archivo
 
-        // 4) Procesar: original + diferencia → bandas → MSEB → volumen general → limitador → salida
+        // 4) Procesar: original + diferencia → bandas → MSEB → volumen general → limitador → (8× si es MQA) → salida
+        val up = if (srSalida != sr) Sobremuestreo(srSalida / sr) else null
+        var bufUp = FloatArray(0)
+        val espOrig = Espectro(sr, 8192, fuente.framesAprox)
+        val espSal = Espectro(srSalida, 8192 * (srSalida / sr), fuente.framesAprox * (srSalida / sr))
         val filtro = if (a.gBandas.all { it == 1f }) null else FiltroBandas(sr.toDouble()).also { it.fijar(a.gBandas) }
         val mseb = if (conMseb) Mseb(sr.toDouble()) else null
         val master = if (conMseb) Math.pow(10.0, a.extra.masterDb / 20.0).toFloat() else 1f
@@ -241,6 +261,7 @@ object Guardador {
                 val n = fuente.leer()
                 if (n <= 0) break
                 val x = fuente.buf
+                espOrig.agregar(x, n)
                 if (delta != null) {
                     val hasta = min(n.toLong(), deltaFrames - pos).toInt()
                     if (hasta > 0) {
@@ -251,11 +272,29 @@ object Guardador {
                 filtro?.procesar(x, n, a.gBandas)
                 mseb?.procesar(x, n, a.mseb!!)
                 for (i in 0 until n * 2) x[i] = limitar(x[i] * master)
-                salida.escribir(x, n)
+                if (up != null) {
+                    if (bufUp.size < n * 2 * up.factor) bufUp = FloatArray(n * 2 * up.factor)
+                    val m = up.procesar(x, n, bufUp)
+                    for (i in 0 until m * 2) bufUp[i] = limitar(bufUp[i])
+                    espSal.agregar(bufUp, m); salida.escribir(bufUp, m)
+                } else { espSal.agregar(x, n); salida.escribir(x, n) }
                 pos += n
                 progreso(base + (1 - base) * 0.97f * min(1f, pos.toFloat() / total))
             }
+            if (up != null) {
+                val m = up.vaciar(bufUp)
+                for (i in 0 until m * 2) bufUp[i] = limitar(bufUp[i])
+                salida.escribir(bufUp, m)
+            }
             salida.cerrar()
+            // Espectros para comparar (pantalla "Espectro MQA vs sin MQA")
+            try {
+                val nomOrig = if (origen?.esMqa == true) "MQA original (${Origen.khz(sr)} kHz)" else "Original (${Origen.khz(sr)} kHz)"
+                val nomSal = "Guardada ${if (origen?.esMqa == true) "sin MQA " else ""}(${Origen.khz(srSalida)} kHz / ${if (salida is SalidaFlac && origen?.esMqa == true) 24 else origen?.bits ?: 16} bits)"
+                Espectro.archivo(c.carpeta).writeText(org.json.JSONObject()
+                    .put("original", espOrig.json(nomOrig)).put("guardada", espSal.json(nomSal))
+                    .put("mqa", origen?.mqaOriginal ?: 0).put("fecha", System.currentTimeMillis()).toString())
+            } catch (e: Exception) { Log.w(TAG, "espectros", e) }
         } finally {
             fuente.cerrar()
             rafDelta?.close()
