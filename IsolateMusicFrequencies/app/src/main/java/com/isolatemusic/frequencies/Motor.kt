@@ -1,4 +1,4 @@
-﻿package com.isolatemusic.frequencies
+package com.isolatemusic.frequencies
 
 import android.content.BroadcastReceiver
 import android.content.ContentUris
@@ -712,6 +712,31 @@ object Motor {
             } catch (e: Throwable) {
                 Log.e(TAG, "guardar con MSEB", e)
                 avisar("No se pudo guardar: ${e.message}")
+            } finally {
+                _exportando.value = null
+            }
+        }
+    }
+
+    /** "Desdoblar MQA": como un reproductor MQA, a FLAC 24 bits / 352,8 kHz (sin MSEB). */
+    fun desdoblarMqa() {
+        val r = _reproductor.value ?: return
+        if (_exportando.value != null) return
+        _exportando.value = 0f
+        alcance.launch(Dispatchers.IO) {
+            val t0 = System.currentTimeMillis()
+            try {
+                val c = r.cancion
+                var uri = c.origen?.uri?.let { Uri.parse(it) }
+                if (uri == null || !com.isolatemusic.frequencies.audio.Origenes.legible(app, uri))
+                    uri = com.isolatemusic.frequencies.audio.Origenes.buscarPorNombre(app, c.titulo)
+                require(uri != null) { "No encontré el archivo original de la canción" }
+                val res = com.isolatemusic.frequencies.audio.Desdoblador.desdoblar(app, c, uri) { _exportando.value = it }
+                Log.i(TAG, "MQA desdoblada en ${System.currentTimeMillis() - t0} ms: ${res.ruta}")
+                avisar("MQA desdoblada a FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(res.sr)} kHz en ${res.ruta}")
+            } catch (e: Throwable) {
+                Log.e(TAG, "desdoblar MQA", e)
+                avisar("No se pudo desdoblar el MQA: ${e.message}")
             } finally {
                 _exportando.value = null
             }

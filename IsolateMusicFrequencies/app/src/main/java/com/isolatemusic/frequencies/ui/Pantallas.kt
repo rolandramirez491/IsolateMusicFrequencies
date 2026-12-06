@@ -1003,13 +1003,31 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("Espectro MQA vs sin MQA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            if (!esMqa) {
+                Text("Esta canción no es MQA (no tiene la señal MQA escondida en sus bits).", color = TextoSuave,
+                    fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                return@Column
+            }
+            val o = c.origen!!
+            Text("MQA ${o.bits} bits / ${com.isolatemusic.frequencies.audio.Origen.khz(o.sr)} kHz · máster declarado: " +
+                "${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz", color = TextoSuave, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(8.dp))
+            if (exportando != null) {
+                Text("Trabajando… ${(exportando * 100).toInt()} %", color = TextoSuave)
+                LinearProgressIndicator(progress = { exportando }, Modifier.fillMaxWidth(), color = Turquesa)
+            } else {
+                Button(
+                    onClick = { Motor.desdoblarMqa() }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
+                ) { Text("🎚️ Desdoblar MQA → FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(o.srGuardado)} kHz", fontWeight = FontWeight.Bold) }
+                Text("Como un reproductor MQA (HiBy): decodificador y renderizador MQA, sin MSEB. " +
+                    "Se guarda en Música/IsolateMusicFrequencies para oírla en cualquier aparato.",
+                    color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
             if (datos == null) {
-                Text(
-                    if (exportando != null) "Calculando mientras se guarda…"
-                    else "Toca \"💾 Guardar canción con MSEB\" y aquí aparecen los dos espectros: la canción original" +
-                        (if (esMqa) " (con MQA)" else "") + " y la guardada.",
-                    color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
-                )
+                Text("Al desdoblar aparecen aquí los dos espectros: el MQA original y el desdoblado.",
+                    color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 return@Column
             }
             val (a, b) = datos
@@ -1062,13 +1080,11 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
             val musica = media(b, 1000.0, 8000.0)
             val arriba = media(b, a.sr / 2.0 * 1.1, b.sr / 2.0)
             val difMusica = (media(b, 100.0, 15000.0) ?: 0.0) - (media(a, 100.0, 15000.0) ?: 0.0)
+            val difAgudos = (media(b, 15000.0, a.sr / 2.0 * 0.95) ?: 0.0) - (media(a, 15000.0, a.sr / 2.0 * 0.95) ?: 0.0)
             val texto = buildString {
-                append("Hasta ${"%.0f".format(a.sr / 2000.0)} kHz las dos curvas difieren en promedio ${"%+.1f".format(difMusica)} dB (eso es el MSEB). ")
-                if (arriba != null && musica != null) {
-                    append("Por encima del límite de la original, la guardada está ${"%.0f".format(musica - arriba)} dB por debajo de la música: ")
-                    append(if (musica - arriba > 60) "ahí no hay información musical, solo el filtro del sobremuestreo." else "ahí sí hay contenido.")
-                }
-                c.origen?.let { o -> if (o.esMqa) append(" El MQA de esta canción declara un máster de ${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz.") }
+                append("Hasta 15 kHz las curvas difieren ${"%+.1f".format(difMusica)} dB y de 15 a ${"%.0f".format(a.sr / 2000.0)} kHz ${"%+.1f".format(difAgudos)} dB. ")
+                if (arriba != null && musica != null)
+                    append("Por encima de ${"%.2f".format(a.sr / 2000.0)} kHz la desdoblada tiene contenido a ${"%.0f".format(musica - arriba)} dB por debajo de la música: es lo que agrega el renderizador MQA con el filtro del estudio.")
             }
             Text(texto, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }

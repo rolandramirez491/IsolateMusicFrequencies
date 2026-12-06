@@ -38,7 +38,7 @@ data class Origen(
         .put("sr", sr).put("bits", bits).put("canales", canales).put("kbps", kbps).put("mqa", mqaOriginal)
 
     val texto: String get() = when {
-        esMqa -> "MQA $bits bits / ${khz(sr)} kHz (máster de ${khz(mqaOriginal)} kHz) → FLAC 24 bits / ${khz(srGuardado)} kHz"
+        esMqa -> "FLAC $bits bits / ${khz(sr)} kHz (es MQA; el desdoble a ${khz(srGuardado)} kHz está en \"Espectro MQA vs sin MQA\")"
         else -> textoNormal
     }
 
@@ -191,8 +191,7 @@ object Guardador {
             else -> FuenteF32.decodificar(ctx, uri, tmp) { progreso(0.25f * it) }
         }
         val sr = fuente.sr
-        // MQA: 24 bits a 8× la frecuencia, como lo entrega un DAC/renderer MQA
-        val srSalida = if (origen?.esMqa == true && origen.formato == "flac" && sr <= 48000) sr * 8 else sr
+        val srSalida = sr   // el MSEB guarda en el mismo formato; el desdoble MQA va aparte (Desdoblador)
         Log.i(TAG, "fuente ${fuente.javaClass.simpleName} $sr Hz ${fuente.bits} bits, intactas=$intactas")
 
         // 2) Diferencia que hacen las pistas (a 44,1 kHz → frecuencia original)
@@ -233,7 +232,7 @@ object Guardador {
             }
             else -> {
                 archivo = File(tmp, "salida.flac")
-                val bits = if (origen?.esMqa == true) 24 else if (formato == "flac") (origen?.bits ?: fuente.bits).coerceIn(8, 24) else 16
+                val bits = if (formato == "flac") (origen?.bits ?: fuente.bits).coerceIn(8, 24) else 16
                 val metas = when {
                     fuente is FuenteFlac -> fuente.lector.info.bloques
                     uri != null -> metadatosDe(ctx, uri)
@@ -248,8 +247,6 @@ object Guardador {
         // 4) Procesar: original + diferencia → bandas → MSEB → volumen general → limitador → (8× si es MQA) → salida
         val up = if (srSalida != sr) Sobremuestreo(srSalida / sr) else null
         var bufUp = FloatArray(0)
-        val espOrig = Espectro(sr, 8192, fuente.framesAprox)
-        val espSal = Espectro(srSalida, 8192 * (srSalida / sr), fuente.framesAprox * (srSalida / sr))
         val filtro = if (a.gBandas.all { it == 1f }) null else FiltroBandas(sr.toDouble()).also { it.fijar(a.gBandas) }
         val mseb = if (conMseb) Mseb(sr.toDouble()) else null
         val master = if (conMseb) Math.pow(10.0, a.extra.masterDb / 20.0).toFloat() else 1f
@@ -261,7 +258,6 @@ object Guardador {
                 val n = fuente.leer()
                 if (n <= 0) break
                 val x = fuente.buf
-                espOrig.agregar(x, n)
                 if (delta != null) {
                     val hasta = min(n.toLong(), deltaFrames - pos).toInt()
                     if (hasta > 0) {
@@ -276,8 +272,8 @@ object Guardador {
                     if (bufUp.size < n * 2 * up.factor) bufUp = FloatArray(n * 2 * up.factor)
                     val m = up.procesar(x, n, bufUp)
                     for (i in 0 until m * 2) bufUp[i] = limitar(bufUp[i])
-                    espSal.agregar(bufUp, m); salida.escribir(bufUp, m)
-                } else { espSal.agregar(x, n); salida.escribir(x, n) }
+                    salida.escribir(bufUp, m)
+                } else salida.escribir(x, n)
                 pos += n
                 progreso(base + (1 - base) * 0.97f * min(1f, pos.toFloat() / total))
             }
@@ -287,14 +283,6 @@ object Guardador {
                 salida.escribir(bufUp, m)
             }
             salida.cerrar()
-            // Espectros para comparar (pantalla "Espectro MQA vs sin MQA")
-            try {
-                val nomOrig = if (origen?.esMqa == true) "MQA original (${Origen.khz(sr)} kHz)" else "Original (${Origen.khz(sr)} kHz)"
-                val nomSal = "Guardada ${if (origen?.esMqa == true) "sin MQA " else ""}(${Origen.khz(srSalida)} kHz / ${if (salida is SalidaFlac && origen?.esMqa == true) 24 else origen?.bits ?: 16} bits)"
-                Espectro.archivo(c.carpeta).writeText(org.json.JSONObject()
-                    .put("original", espOrig.json(nomOrig)).put("guardada", espSal.json(nomSal))
-                    .put("mqa", origen?.mqaOriginal ?: 0).put("fecha", System.currentTimeMillis()).toString())
-            } catch (e: Exception) { Log.w(TAG, "espectros", e) }
         } finally {
             fuente.cerrar()
             rafDelta?.close()

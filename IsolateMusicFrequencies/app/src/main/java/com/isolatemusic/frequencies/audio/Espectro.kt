@@ -141,7 +141,8 @@ class Sobremuestreo(val factor: Int, private val porFase: Int = 64) {
 }
 
 /** Lo que dice el MQA de sí mismo (paquete de sincronía del canal de control, ver herramientas/detectar_mqa.py). */
-class InfoMqa(val frecuenciaOriginal: Int, val portadora: Int, val nivelAutenticacion: Int)
+/** [plegado]: el flujo trae los parámetros del contenido plegado (ítem 1 o 2): el primer desdoble reconstruye algo. */
+class InfoMqa(val frecuenciaOriginal: Int, val portadora: Int, val nivelAutenticacion: Int, val filtroRender: Int = 0, val plegado: Boolean = false)
 
 object Mqa {
     private const val MAGIA = 0x11319207d5L          // tipo 5 + palabra mágica de 36 bits, leída bit 0 primero
@@ -192,7 +193,7 @@ object Mqa {
         // Completar 80 bits después del inicio del paquete
         var c = cuadroActual
         var a = a0; var b = b0; var i = i0 + 1; var n = n0
-        while (c - ini < 80) {
+        while (c - ini < 400) {
             if (i >= n) { n = l.siguiente(); if (n == 0) break; a = l.muestras[0]; b = l.muestras[1]; i = 0 }
             c++
             val bit = (((a[i] xor b[i]) shl sube) shr (8 + k)) and 1
@@ -200,6 +201,8 @@ object Mqa {
             i++
         }
         fun campo(off: Int, bits: Int): Int { var v = 0; for (j in 0 until bits) if (hist.getOrElse(ini + off + j) { false }) v = v or (1 shl j); return v }
-        return InfoMqa(tasa(campo(42, 5)), tasa(campo(47, 5)), campo(69, 4))
+        val items = campo(73, 7)
+        val tipos = (0 until minOf(items, 12)).map { campo(80 + 8 * items + 8 * it, 8) }
+        return InfoMqa(tasa(campo(42, 5)), tasa(campo(47, 5)), campo(69, 4), campo(52, 5), tipos.any { it == 1 || it == 2 })
     }
 }

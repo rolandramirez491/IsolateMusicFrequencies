@@ -19,7 +19,8 @@ class PruebasMqa {
         if (mqa.exists()) {
             val i = Mqa.detectar(mqa.inputStream())
             assertNotNull(i)
-            println("MQA camino: original ${i!!.frecuenciaOriginal} portadora ${i.portadora} nivel ${i.nivelAutenticacion}")
+            println("MQA camino: original ${i!!.frecuenciaOriginal} portadora ${i.portadora} nivel ${i.nivelAutenticacion} filtro ${i.filtroRender} plegado ${i.plegado}")
+            assertEquals(4, i.filtroRender); assertEquals(false, i.plegado)
             assertEquals(44100, i.frecuenciaOriginal); assertEquals(44100, i.portadora)
         }
         if (normal.exists()) assertNull(Mqa.detectar(normal.inputStream()))
