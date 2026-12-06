@@ -477,22 +477,44 @@ object IaMseb {
      * Bajo MAX: la mayor subida del bajo (repisa de 120 Hz solo en la pista de bajo, y 60 % al golpe grave de la
      * batería) que no ensucie ni sature. Al resto de pistas se le limpian los graves (pasa altos de 80 Hz).
      * - No ensuciar: los graves de la mezcla no pasan de +6 dB sobre el promedio de referencia.
-     * - No saturar: por el bajo, el volumen general baja como mucho 4 dB más (y nunca más de 6 dB en total).
+     * - No saturar: por el bajo, el volumen general baja como mucho 4 dB más (y nunca más de [PISO_BAJO_MAX] dB).
+     * - Si la canción ya venía sin espacio (los otros realces se comían el margen), primero se suavizan los
+     *   realces que compiten con el bajo (Textura, Impulso, Ext. bajos, Aire, Sobretonos) y se vuelve a intentar.
      */
     private fun bajoMaximo(valores: FloatArray, l: FloatArray, sim: Simulador): ExtraMseb {
         var dGraves = 0.0
         for (b in 3..7) dGraves += (l[b] - OBJETIVO[b])
         dGraves /= 5
         val topeBarro = (6.0 - dGraves).coerceIn(0.0, 12.0)
-        val m0 = sim.master(valores, 0.0, true)
-        val piso = max(-6.0, m0 - 4.0)
-        for (g in doubleArrayOf(12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0)) {
-            if (g > topeBarro + 1e-9) continue
-            val m = sim.master(valores, g, true)
-            if (m >= piso) return ExtraMseb(g.toFloat(), true, medio(m))
+        val ganancias = doubleArrayOf(12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0)
+        val compiten = intArrayOf(MsebInfo.TEXTURA_BAJOS, MsebInfo.IMPULSO, MsebInfo.EXT_BAJOS, MsebInfo.AIRE, MsebInfo.SOBRETONOS)
+        var mejor: ExtraMseb? = null
+        var mejorValores = valores.copyOf()
+        val v = valores.copyOf()
+        for (intento in 0 until 3) {
+            val m0 = sim.master(v, 0.0, true)
+            val piso = max(PISO_BAJO_MAX, m0 - 4.0)
+            var hallado: ExtraMseb? = null
+            for (g in ganancias) {
+                if (g > topeBarro + 1e-9) continue
+                if (mejor != null && g <= mejor.bajoMaxDb + 1e-9) break   // ya no mejora
+                val m = sim.master(v, g, true)
+                if (m >= piso) { hallado = ExtraMseb(g.toFloat(), true, medio(m)); break }
+            }
+            if (hallado != null) { mejor = hallado; mejorValores = v.copyOf() }
+            if (mejor == null && intento == 2) mejor = ExtraMseb(0f, true, medio(max(PISO_BAJO_MAX, m0)))
+            // Con 6 dB o más (o tope de barro alcanzado) ya está bien; si no, suavizar lo que compite
+            if (mejor != null && (mejor.bajoMaxDb >= min(6.0, topeBarro) - 1e-9)) break
+            var algo = false
+            for (i in compiten) if (v[i] > 0f) { v[i] = redondo(v[i] * 0.5); algo = true }
+            if (!algo) break
         }
-        return ExtraMseb(0f, true, medio(m0))
+        mejorValores.copyInto(valores)
+        return mejor ?: ExtraMseb(0f, true, medio(max(PISO_BAJO_MAX, sim.master(valores, 0.0, true))))
     }
+
+    /** Lo más que baja el volumen general en Bajo MAX (dB). */
+    private const val PISO_BAJO_MAX = -8.0
 
     fun resumen(r: ResultadoIa): String {
         val e = r.extra

@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies.audio
+﻿package com.isolatemusic.frequencies.audio
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,7 +70,7 @@ class PruebasMseb {
                 println("IA $n ${modo.nombre} (${System.currentTimeMillis() - t0} ms): " +
                     (0 until MsebInfo.N).joinToString { "${MsebInfo.TITULOS[it].take(12)} ${r.valores[it].toInt()}" } + " | ${r.extra}")
                 for (x in r.valores) assertTrue(x in -100f..100f)
-                assertTrue(r.extra.masterDb >= -6.01f || modo != ModoIa.BAJO_MAX)
+                assertTrue(r.extra.masterDb >= -8.01f || modo != ModoIa.BAJO_MAX)
                 if (modo == ModoIa.BAJO_MAX) assertTrue(r.extra.limpiar)
             }
         }

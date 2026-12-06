@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies
+﻿package com.isolatemusic.frequencies
 
 import android.content.Context
 import org.json.JSONObject
@@ -47,6 +47,8 @@ class Cancion(
     val escala: Float,
     val fecha: Long,
     val carpeta: File,
+    /** Archivo original y su formato (para "Guardar canción con MSEB"); null en canciones viejas. */
+    val origen: com.isolatemusic.frequencies.audio.Origen? = null,
 ) {
     val segundos: Double get() = frames / 44100.0
     fun pista(i: Int) = File(carpeta, Pistas.ARCHIVOS[i] + ".pcm")
@@ -77,6 +79,14 @@ object Biblioteca {
         File(carpeta, "meta.json").writeText(j.toString())
     }
 
+    /** Guarda en meta.json de dónde salió la canción. */
+    fun guardarOrigen(carpeta: File, o: com.isolatemusic.frequencies.audio.Origen) {
+        val f = File(carpeta, "meta.json")
+        val j = JSONObject(f.readText())
+        j.put("origen", o.json())
+        f.writeText(j.toString())
+    }
+
     private fun leer(carpeta: File): Cancion? {
         val f = File(carpeta, "meta.json")
         if (!f.exists()) return null
@@ -85,6 +95,7 @@ object Biblioteca {
             Cancion(
                 carpeta.name, j.getString("titulo"), j.getLong("frames"),
                 j.getDouble("escala").toFloat(), j.getLong("fecha"), carpeta,
+                com.isolatemusic.frequencies.audio.Origen.de(j.optJSONObject("origen")),
             )
         } catch (_: Exception) {
             null

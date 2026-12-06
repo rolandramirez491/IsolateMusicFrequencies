@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies.audio
+﻿package com.isolatemusic.frequencies.audio
 
 import android.content.Context
 import android.media.AudioFormat
@@ -61,6 +61,32 @@ object Decodificador {
             val res = remuestrear(temporal, d.frames, d.sr, destino, progreso, cancelado)
             temporal.delete()
             return res
+        } finally {
+            ex.release()
+        }
+    }
+
+    /** Resultado de decodificar sin remuestrear: float32 estéreo a la frecuencia original. */
+    class Nativo(val frames: Long, val sr: Int)
+
+    /** Decodifica a float32 estéreo intercalado SIN cambiar la frecuencia (para guardar en el formato original). */
+    fun decodificarNativo(
+        ctx: Context, uri: Uri, destino: File, progreso: (Float) -> Unit, cancelado: () -> Boolean,
+    ): Nativo {
+        val ex = MediaExtractor()
+        try {
+            if (uri.scheme == "file") ex.setDataSource(uri.path!!) else ex.setDataSource(ctx, uri, null)
+            var pista = -1
+            for (i in 0 until ex.trackCount) {
+                val mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) { pista = i; break }
+            }
+            require(pista >= 0) { "El archivo no tiene audio" }
+            ex.selectTrack(pista)
+            val fmt = ex.getTrackFormat(pista)
+            val durUs = if (fmt.containsKey(MediaFormat.KEY_DURATION)) fmt.getLong(MediaFormat.KEY_DURATION) else 0L
+            val d = decodificarPista(ex, pista, fmt.getString(MediaFormat.KEY_MIME)!!, destino, durUs, progreso, cancelado)
+            return Nativo(d.frames, d.sr)
         } finally {
             ex.release()
         }
@@ -242,9 +268,9 @@ object Decodificador {
 
     fun remuestrear(
         entrada: File, framesEntrada: Long, srEntrada: Int, salida: File,
-        progreso: (Float) -> Unit, cancelado: () -> Boolean,
+        progreso: (Float) -> Unit, cancelado: () -> Boolean, srSalida: Int = SR,
     ): Resultado {
-        val razon = SR.toDouble() / srEntrada
+        val razon = srSalida.toDouble() / srEntrada
         val framesSalida = floor(framesEntrada * razon).toLong()
         val corte = min(1.0, razon) * 0.96
         val ceros = 24.0

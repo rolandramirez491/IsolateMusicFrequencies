@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies.audio
+﻿package com.isolatemusic.frequencies.audio
 
 import android.content.ContentValues
 import android.content.Context
@@ -26,13 +26,29 @@ object Exportador {
     private fun limpiarNombre(s: String) = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120)
 
     /** Abre un archivo de salida en Música y devuelve (stream, ruta visible, al terminar). */
-    private fun abrir(ctx: Context, nombre: String): Triple<OutputStream, String, () -> Unit> {
-        val archivo = limpiarNombre(nombre) + ".wav"
+    /** Copia un archivo ya hecho a Música/IsolateMusicFrequencies y devuelve la ruta visible. */
+    fun publicar(ctx: Context, nombre: String, ext: String, mime: String, origen: File): String {
+        val (os, ruta, cerrar) = abrir(ctx, nombre, ext, mime)
+        os.use { o -> origen.inputStream().use { it.copyTo(o, 1 shl 20) } }
+        cerrar()
+        return ruta
+    }
+
+    private fun abrir(ctx: Context, nombre: String, ext: String = "wav", mime: String = "audio/wav"): Triple<OutputStream, String, () -> Unit> {
+        val archivo = limpiarNombre(nombre) + "." + ext
         if (Build.VERSION.SDK_INT >= 29) {
             val cr = ctx.contentResolver
+            // Si ya existe uno con el mismo nombre (guardado antes por la app), se reemplaza en vez de crear "(1)"
+            try {
+                cr.delete(
+                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?",
+                    arrayOf(archivo, Environment.DIRECTORY_MUSIC + "/" + CARPETA + "/"),
+                )
+            } catch (_: Exception) {}
             val v = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, archivo)
-                put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+                put(MediaStore.Audio.Media.MIME_TYPE, mime)
                 put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/" + CARPETA)
                 put(MediaStore.Audio.Media.IS_PENDING, 1)
             }

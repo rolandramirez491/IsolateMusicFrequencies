@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies
+﻿package com.isolatemusic.frequencies
 
 import android.content.BroadcastReceiver
 import android.content.ContentUris
@@ -246,6 +246,8 @@ object Motor {
                 aPcm16(mezcla, File(carpeta, "original.pcm"), escala)
                 mezcla.delete()
                 Biblioteca.guardarMeta(carpeta, titulo, dec.frames, escala)
+                try { com.isolatemusic.frequencies.audio.Origenes.sondear(app, uri)?.let { Biblioteca.guardarOrigen(carpeta, it) } }
+                catch (e: Exception) { Log.w(TAG, "origen", e) }
                 carpetaEnCurso = null
                 refrescar()
                 _trabajo.value = Trabajo(titulo, "¡Listo!", 1f, inicio, 0, terminadoId = carpeta.name)
@@ -670,6 +672,46 @@ object Motor {
             } catch (e: Exception) {
                 Log.e(TAG, "exportar", e)
                 avisar("No se pudo exportar: ${e.message}")
+            } finally {
+                _exportando.value = null
+            }
+        }
+    }
+
+    /** "Guardar canción con MSEB": la canción entera, con lo que se escucha, en el mismo formato del original. */
+    fun guardarConMseb() {
+        val r = _reproductor.value ?: return
+        if (_exportando.value != null) return
+        val m = _mezcla.value
+        _exportando.value = 0f
+        alcance.launch(Dispatchers.IO) {
+            val t0 = System.currentTimeMillis()
+            try {
+                var c = r.cancion
+                var origen = c.origen
+                var uri = origen?.uri?.let { Uri.parse(it) }
+                if (uri != null && com.isolatemusic.frequencies.audio.Origenes.legible(app, uri)) {
+                    // volver a mirar el archivo (por si cambió o el formato se anotó mal)
+                    val nuevo = com.isolatemusic.frequencies.audio.Origenes.sondear(app, uri)
+                    if (nuevo != null && nuevo != origen) { origen = nuevo; Biblioteca.guardarOrigen(c.carpeta, nuevo) }
+                } else {
+                    uri = com.isolatemusic.frequencies.audio.Origenes.buscarPorNombre(app, c.titulo)
+                    origen = uri?.let { com.isolatemusic.frequencies.audio.Origenes.sondear(app, it) }
+                    if (origen != null) { Biblioteca.guardarOrigen(c.carpeta, origen); c = Biblioteca.buscar(app, c.id) ?: c }
+                    else uri = null
+                }
+                Log.i(TAG, "guardar con MSEB: origen=$origen")
+                val ajustes = com.isolatemusic.frequencies.audio.Guardador.Ajustes(
+                    m.gananciasPistas(), m.gananciasBandas(), m.cantantes,
+                    if (m.msebOn) m.mseb.toFloatArray() else null, m.extra,
+                )
+                val ruta = com.isolatemusic.frequencies.audio.Guardador.guardar(app, c, uri, origen, ajustes) { _exportando.value = it }
+                Log.i(TAG, "guardada con MSEB en ${System.currentTimeMillis() - t0} ms: $ruta")
+                avisar(if (origen == null) "No encontré el archivo original: se guardó en FLAC 16 bits / 44,1 kHz en $ruta"
+                    else "Guardada (${origen.texto}) en $ruta")
+            } catch (e: Throwable) {
+                Log.e(TAG, "guardar con MSEB", e)
+                avisar("No se pudo guardar: ${e.message}")
             } finally {
                 _exportando.value = null
             }

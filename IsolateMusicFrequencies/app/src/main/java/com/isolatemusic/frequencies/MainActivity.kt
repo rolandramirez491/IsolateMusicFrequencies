@@ -1,4 +1,4 @@
-package com.isolatemusic.frequencies
+﻿package com.isolatemusic.frequencies
 
 import android.content.Intent
 import android.net.Uri
@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
         }
         i.getStringExtra("abrir")?.let { id ->
             Biblioteca.buscar(this, id)?.let { c -> Motor.abrir(c); Nav.ir(Pantalla.Mezclador(c.id)) }
+        }
+        // adb: --es guardar <id> abre la canción y la guarda con MSEB en su formato original
+        i.getStringExtra("guardar")?.let { id ->
+            Biblioteca.buscar(this, id)?.let { c -> Motor.abrir(c); Nav.ir(Pantalla.Mezclador(c.id)); Motor.guardarConMseb() }
         }
         val uri: Uri? = when (i.action) {
             Intent.ACTION_VIEW -> i.data

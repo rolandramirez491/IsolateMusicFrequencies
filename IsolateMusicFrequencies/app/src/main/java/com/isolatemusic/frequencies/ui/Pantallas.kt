@@ -549,6 +549,25 @@ fun PantallaMezclador(id: String) {
         // --- MSEB (última opción) ---
         Spacer(Modifier.height(16.dp))
         SeccionMseb(mezcla)
+
+        // --- Guardar la canción con MSEB, en el mismo formato del original ---
+        Spacer(Modifier.height(12.dp))
+        val expM = exportando
+        if (expM != null) {
+            Text("Guardando la canción… ${(expM * 100).toInt()} %", color = TextoSuave)
+            LinearProgressIndicator(progress = { expM }, Modifier.fillMaxWidth(), color = Amarillo)
+        } else {
+            Button(
+                onClick = { Motor.guardarConMseb() }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
+            ) { Text("💾 Guardar canción con MSEB", fontWeight = FontWeight.Bold) }
+            val formato = Motor.reproductor.collectAsState().value?.cancion?.origen?.texto
+            Text(
+                (if (formato != null) "Mismo formato del original: $formato. " else "En el formato del archivo original (FLAC, M4A…). ") +
+                    "Con las pistas, bandas y MSEB que estás escuchando. Se guarda en Música/IsolateMusicFrequencies",
+                color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Spacer(Modifier.height(32.dp))
     }
 }
