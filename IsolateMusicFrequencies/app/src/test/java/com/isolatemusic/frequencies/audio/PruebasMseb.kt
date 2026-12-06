@@ -60,15 +60,19 @@ class PruebasMseb {
     @Test fun iaConCancionesReales() {
         val d = File("C:/Users/rolan/AppData/Local/Temp/claude/s/626402192849/scratchpad/prueba")
         for (n in listOf("vuelve", "clocks")) {
-            val fm = File(d, "${n}_mezcla.f32"); val fv = File(d, "${n}_voz.f32")
-            if (!fm.exists() || !fv.exists()) continue
-            val (m, frames) = mono(fm); val (v, _) = mono(fv)
-            val t0 = System.currentTimeMillis()
-            val r = IaMseb.analizar(m, v, { i -> m(i) - v(i) }, null, frames)
-            println("IA MSEB $n (${System.currentTimeMillis() - t0} ms): " +
-                (0 until MsebInfo.N).joinToString { "${MsebInfo.TITULOS[it]} ${r[it].toInt()}" })
-            println("  ${IaMseb.resumen(r)}")
-            for (x in r) assertTrue(x in -100f..100f)
+            val archivos = listOf("mezcla", "voz", "bateria", "bajo").map { File(d, "${n}_$it.f32") }
+            if (archivos.any { !it.exists() }) continue
+            val (m, frames) = mono(archivos[0]); val (v, _) = mono(archivos[1])
+            val (t, _) = mono(archivos[2]); val (b, _) = mono(archivos[3])
+            for (modo in ModoIa.values()) {
+                val t0 = System.currentTimeMillis()
+                val r = IaMseb.analizarModo(modo, m, v, { i -> m(i) - v(i) }, t, b, frames)
+                println("IA $n ${modo.nombre} (${System.currentTimeMillis() - t0} ms): " +
+                    (0 until MsebInfo.N).joinToString { "${MsebInfo.TITULOS[it].take(12)} ${r.valores[it].toInt()}" } + " | ${r.extra}")
+                for (x in r.valores) assertTrue(x in -100f..100f)
+                assertTrue(r.extra.masterDb >= -6.01f || modo != ModoIa.BAJO_MAX)
+                if (modo == ModoIa.BAJO_MAX) assertTrue(r.extra.limpiar)
+            }
         }
     }
 }

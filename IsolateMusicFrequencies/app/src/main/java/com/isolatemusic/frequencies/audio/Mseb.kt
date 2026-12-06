@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -59,7 +60,7 @@ class Biquad2 {
     fun fijar(c: DoubleArray) { b0 = c[0]; b1 = c[1]; b2 = c[2]; a1 = c[3]; a2 = c[4] }
 
     companion object {
-        /** tipo: 0 = campana, 1 = repisa grave, 2 = repisa aguda, 3 = pasa banda (0 dB en el pico). */
+        /** tipo: 0 = campana, 1 = repisa grave, 2 = repisa aguda, 3 = pasa banda (0 dB en el pico), 4 = pasa altos. */
         fun coef(tipo: Int, f0: Double, q: Double, db: Double, fs: Double): DoubleArray {
             val a = 10.0.pow(db / 40)
             val w0 = 2 * PI * f0 / fs
@@ -76,7 +77,8 @@ class Biquad2 {
                     a * ((a + 1) + (a - 1) * cw + sa), -2 * a * ((a - 1) + (a + 1) * cw), a * ((a + 1) + (a - 1) * cw - sa),
                     (a + 1) - (a - 1) * cw + sa, 2 * ((a - 1) - (a + 1) * cw), (a + 1) - (a - 1) * cw - sa,
                 )
-                else -> doubleArrayOf(al, 0.0, -al, 1 + al, -2 * cw, 1 - al)
+                3 -> doubleArrayOf(al, 0.0, -al, 1 + al, -2 * cw, 1 - al)
+                else -> doubleArrayOf((1 + cw) / 2, -(1 + cw), (1 + cw) / 2, 1 + al, -2 * cw, 1 - al)
             }
             return doubleArrayOf(r[0] / r[3], r[1] / r[3], r[2] / r[3], r[4] / r[3], r[5] / r[3])
         }
@@ -189,7 +191,7 @@ class Mseb(private val fs: Double = 44100.0) {
                 envRapida = if (x > envRapida) atq1 * envRapida + (1 - atq1) * x else rel40 * envRapida + (1 - rel40) * x
                 envLenta = if (x > envLenta) atq25 * envLenta + (1 - atq25) * x else rel40 * envLenta + (1 - rel40) * x
                 val ataque = 20 * log10((envRapida + 1e-9) / (envLenta + 1e-9))
-                val obj = 10.0.pow((imp * 1.5 * ataque).coerceIn(-6.0, 6.0) / 20)
+                val obj = 10.0.pow((imp * ataque).coerceIn(-4.0, 4.0) / 20)
                 gT = suav * gT + (1 - suav) * obj
                 l *= gT; r *= gT
             }
@@ -205,6 +207,14 @@ class Mseb(private val fs: Double = 44100.0) {
  * - Con las pistas separadas: nivel de la voz frente al acompañamiento (Voz), "s" fuertes en la voz
  *   (Sibilancia LF/HF) y golpe de la batería (Respuesta de impulso).
  */
+/** Los modos de la IA del MSEB. */
+enum class ModoIa(val nombre: String) {
+    EQUILIBRADA("equilibrada"), BAJOS("bajos"), NATURAL("natural"), BAJO_MAX("Bajo MAX")
+}
+
+/** Resultado de la IA: los 10 controles y los ajustes extra (Bajo MAX). */
+class ResultadoIa(val modo: ModoIa, val valores: FloatArray, val extra: ExtraMseb)
+
 object IaMseb {
     val CENTROS = DoubleArray(31) { 20.0 * 2.0.pow(it / 3.0) }
     /** Promedio y desviación de 127 canciones (herramientas/objetivo_mseb.py). */
@@ -271,8 +281,25 @@ object IaMseb {
     fun analizar(
         mezcla: (Long) -> Float, voz: ((Long) -> Float)?, acomp: ((Long) -> Float)?, bateria: ((Long) -> Float)?,
         frames: Long,
-    ): FloatArray {
+    ): FloatArray = analizarModo(ModoIa.EQUILIBRADA, mezcla, voz, acomp, bateria, null, frames).valores
+
+    /**
+     * @param bajo mono de la pista de bajo (para el modo Bajo MAX)
+     */
+    fun analizarModo(
+        modo: ModoIa,
+        mezcla: (Long) -> Float, voz: ((Long) -> Float)?, acomp: ((Long) -> Float)?, bateria: ((Long) -> Float)?,
+        bajo: ((Long) -> Float)?, frames: Long,
+    ): ResultadoIa {
         val res = FloatArray(MsebInfo.N)
+        // Objetivo según el modo: "bajos" y "Bajo MAX" piden más sub-graves y graves, y menos barro (160–400 Hz)
+        val obj = OBJETIVO.copyOf()
+        if (modo == ModoIa.BAJOS || modo == ModoIa.BAJO_MAX) {
+            for (b in 1..5) obj[b] += 3f
+            for (b in 6..8) obj[b] += 2f
+            for (b in 9..13) obj[b] -= 1.5f
+        }
+        val cuanto = if (modo == ModoIa.NATURAL) 0.4 else 0.6
         // 1) Espectro → controles de ecualización
         val l = ltas(mezcla, frames)
         val vars = intArrayOf(MsebInfo.TEMPERATURA, MsebInfo.EXT_BAJOS, MsebInfo.TEXTURA_BAJOS, MsebInfo.GROSOR,
@@ -286,7 +313,7 @@ object IaMseb {
         val y = DoubleArray(vars.size)
         for (b in 2..29) {
             val w = 1.0 / (DESVIACION[b] * DESVIACION[b])
-            val d = (l[b] - OBJETIVO[b]).toDouble().coerceIn(-15.0, 15.0)
+            val d = (l[b] - obj[b]).toDouble().coerceIn(-15.0, 15.0)
             for (i in vars.indices) {
                 y[i] -= w * R[b][i] * d
                 for (j in vars.indices) A[i][j] += w * R[b][i] * R[b][j]
@@ -295,7 +322,7 @@ object IaMseb {
         var traza = 0.0; for (i in vars.indices) traza += A[i][i]
         for (i in vars.indices) A[i][i] += 0.6 * traza / vars.size    // regularización: corregir con moderación
         val s = resolver(A, y)
-        for ((j, ctrl) in vars.withIndex()) res[ctrl] = redondo((s[j] * 100 * 0.6).coerceIn(-60.0, 60.0))
+        for ((j, ctrl) in vars.withIndex()) res[ctrl] = redondo((s[j] * 100 * cuanto).coerceIn(-60.0, 60.0))
 
         // 2) Voz frente al acompañamiento (solo donde hay voz)
         if (voz != null && acomp != null) {
@@ -363,10 +390,120 @@ object IaMseb {
             if (crestas.size > 30) {
                 val mediana = crestas.sorted()[crestas.size / 2]
                 // muy comprimida (poca cresta) → más ataque; demasiado picuda → algo más musical
-                res[MsebInfo.IMPULSO] = redondo(((9.0 - mediana) / 4 * 100 * 0.6).coerceIn(-40.0, 60.0))
+                res[MsebInfo.IMPULSO] = redondo(((9.0 - mediana) / 4 * 100 * 0.6).coerceIn(-30.0, 40.0))
             }
         }
-        return res
+
+        // 5) Retoques de cada modo
+        fun ajustar(i: Int, f: (Float) -> Float) { res[i] = redondo(f(res[i]).toDouble()) }
+        when (modo) {
+            ModoIa.EQUILIBRADA -> {}
+            ModoIa.BAJOS, ModoIa.BAJO_MAX -> {
+                // graves definidos: más extensión, bajo "rápido" (sin retumbe), menos barro y más ataque
+                ajustar(MsebInfo.EXT_BAJOS) { max(it, 30f) }
+                ajustar(MsebInfo.TEXTURA_BAJOS) { (it - 20f).coerceIn(-40f, 20f) }
+                ajustar(MsebInfo.GROSOR) { min(it, -10f) }
+                ajustar(MsebInfo.IMPULSO) { max(it, 20f) }
+                ajustar(MsebInfo.TEMPERATURA) { min(it, 10f) }
+                if (modo == ModoIa.BAJO_MAX) ajustar(MsebInfo.EXT_BAJOS) { min(it, 40f) }
+            }
+            ModoIa.NATURAL -> {
+                // poco ecualizador y más detalle: sin barro, un poco de aire y presencia, ataques limpios
+                for (i in intArrayOf(MsebInfo.TEMPERATURA, MsebInfo.EXT_BAJOS, MsebInfo.TEXTURA_BAJOS, MsebInfo.VOZ)) ajustar(i) { it / 2 }
+                ajustar(MsebInfo.GROSOR) { (min(it, 0f) - 10f).coerceAtLeast(-40f) }
+                ajustar(MsebInfo.AIRE) { max(it, 10f) }
+                ajustar(MsebInfo.SOBRETONOS) { max(it, 5f) }
+                ajustar(MsebInfo.IMPULSO) { it.coerceIn(0f, 25f) }
+                ajustar(MsebInfo.SIB_LF) { min(it, 0f) }
+                ajustar(MsebInfo.SIB_HF) { min(it, 0f) }
+            }
+        }
+        // 6) Sin saturar: volumen general justo; si hace falta bajar más de 6 dB, se suavizan los realces
+        val sim = Simulador(mezcla, bajo, bateria, frames)
+        var extra = ExtraMseb()
+        for (intento in 0 until 4) {
+            val m0 = sim.master(res, 0.0, false)
+            if (m0 >= -6.0 || intento == 3) { extra = ExtraMseb(0f, false, medio(m0)); break }
+            for (i in res.indices) if (res[i] > 0) res[i] = redondo(res[i] * 0.75)
+        }
+        if (modo == ModoIa.BAJO_MAX && bajo != null && bateria != null) extra = bajoMaximo(res, l, sim)
+        return ResultadoIa(modo, res, extra)
+    }
+
+    private fun medio(db: Double) = (kotlin.math.floor(db * 2) / 2).toFloat()
+
+    /** Simula la mezcla final (en mono) para saber cuánto bajar el volumen general y no saturar. */
+    private class Simulador(
+        val mezcla: (Long) -> Float, val bajo: ((Long) -> Float)?, val bateria: ((Long) -> Float)?, val frames: Long,
+    ) {
+        /** Volumen general (dB ≤ 0) para que el 99,5 % de los bloques quede bajo 0,89 tras MSEB y Bajo MAX. */
+        fun master(valores: FloatArray, g: Double, limpiar: Boolean): Double {
+            val n = 4096
+            val bloques = (frames / n).toInt()
+            if (bloques < 4) return 0.0
+            val paso = max(1, bloques / 150)
+            val separar = (g != 0.0 || limpiar) && bajo != null && bateria != null
+            val fB = Biquad2().also { it.fijar(Biquad2.coef(1, 120.0, 0.707, g, 44100.0)) }
+            val fT = Biquad2().also { it.fijar(Biquad2.coef(1, 70.0, 0.707, 0.6 * g, 44100.0)) }
+            val fR = Biquad2().also { it.fijar(Biquad2.coef(4, 80.0, 0.707, 0.0, 44100.0)) }
+            val m = Mseb()
+            val buf = FloatArray(n * 2)
+            val picos = ArrayList<Float>()
+            var k = 0
+            while (k < bloques) {
+                val ini = k.toLong() * n
+                for (i in 0 until n) {
+                    val x = ini + i
+                    val y = if (separar) {
+                        val vb = bajo!!(x).toDouble(); val vt = bateria!!(x).toDouble()
+                        val resto = mezcla(x) - vb - vt
+                        (if (limpiar) fR.proceso(resto, 0) else resto) + fB.proceso(vb, 0) + fT.proceso(vt, 0)
+                    } else mezcla(x).toDouble()
+                    buf[2 * i] = y.toFloat(); buf[2 * i + 1] = y.toFloat()
+                }
+                m.procesar(buf, n, valores)
+                var p = 0f
+                for (v in buf) p = max(p, abs(v))
+                picos += p
+                k += paso
+            }
+            picos.sort()
+            val pico = picos[(picos.size * 0.995).toInt().coerceAtMost(picos.size - 1)] * 1.12  // +1 dB de margen estéreo
+            return min(0.0, 20 * log10(0.89 / max(pico.toDouble(), 1e-6)))
+        }
+    }
+
+    /**
+     * Bajo MAX: la mayor subida del bajo (repisa de 120 Hz solo en la pista de bajo, y 60 % al golpe grave de la
+     * batería) que no ensucie ni sature. Al resto de pistas se le limpian los graves (pasa altos de 80 Hz).
+     * - No ensuciar: los graves de la mezcla no pasan de +6 dB sobre el promedio de referencia.
+     * - No saturar: por el bajo, el volumen general baja como mucho 4 dB más (y nunca más de 6 dB en total).
+     */
+    private fun bajoMaximo(valores: FloatArray, l: FloatArray, sim: Simulador): ExtraMseb {
+        var dGraves = 0.0
+        for (b in 3..7) dGraves += (l[b] - OBJETIVO[b])
+        dGraves /= 5
+        val topeBarro = (6.0 - dGraves).coerceIn(0.0, 12.0)
+        val m0 = sim.master(valores, 0.0, true)
+        val piso = max(-6.0, m0 - 4.0)
+        for (g in doubleArrayOf(12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0)) {
+            if (g > topeBarro + 1e-9) continue
+            val m = sim.master(valores, g, true)
+            if (m >= piso) return ExtraMseb(g.toFloat(), true, medio(m))
+        }
+        return ExtraMseb(0f, true, medio(m0))
+    }
+
+    fun resumen(r: ResultadoIa): String {
+        val e = r.extra
+        val partes = ArrayList<String>()
+        if (r.modo == ModoIa.BAJO_MAX) {
+            partes += if (e.bajoMaxDb > 0) "bajo +${"%.0f".format(e.bajoMaxDb)} dB sin tocar voces ni instrumentos"
+            else "no cabía más bajo sin ensuciar"
+            if (e.limpiar) partes += "graves limpios en voces e instrumentos"
+            if (e.masterDb < -0.4f) partes += "volumen general ${"%.1f".format(e.masterDb)} dB para no saturar"
+        }
+        return "IA ${r.modo.nombre}: " + (partes + resumen(r.valores)).joinToString(" · ")
     }
 
     /** Explicación corta de lo que hizo la IA (para mostrar en pantalla). */

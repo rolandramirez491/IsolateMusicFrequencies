@@ -16,6 +16,9 @@ import java.nio.ByteOrder
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Ajustes del MSEB que no son controles: Bajo MAX, limpieza de graves y volumen general. */
+data class ExtraMseb(val bajoMaxDb: Float = 0f, val limpiar: Boolean = false, val masterDb: Float = 0f)
+
 /** Guarda la mezcla actual o las pistas separadas como WAV en Música/IsolateMusicFrequencies. */
 object Exportador {
     private const val CARPETA = "IsolateMusicFrequencies"
@@ -62,7 +65,9 @@ object Exportador {
     private fun render(
         o: OutputStream, c: Cancion, gPistas: FloatArray, gBandas: FloatArray?, original: Boolean,
         cantantes: Boolean, limitarSalida: Boolean, progreso: (Float) -> Unit, mseb: FloatArray? = null,
+        extra: ExtraMseb = ExtraMseb(),
     ) {
+        val master = if (mseb != null) Math.pow(10.0, extra.masterDb / 20.0).toFloat() else 1f
         val g = gPistas.copyOf()
         if (mseb != null) aplicarVozMseb(g, mseb[MsebInfo.VOZ])
         val procMseb = mseb?.let { Mseb() }
@@ -72,6 +77,7 @@ object Exportador {
         val salida = ByteBuffer.allocate(B * 4).order(ByteOrder.LITTLE_ENDIAN)
         val motor = MotorMezcla(c)
         motor.fijar(g, cantantes)
+        if (mseb != null) { motor.bajoMaxDb = extra.bajoMaxDb; motor.limpiarGraves = extra.limpiar }
         val lectorOriginal = mapearPcm(c.original)
         val filtro = gBandas?.let { FiltroBandas().also { f -> f.fijar(it) } }
         o.write(cabeceraWav(c.frames))
@@ -85,6 +91,7 @@ object Exportador {
                 motor.mezclar(pos, n, buf, g, cantantes)
                 filtro?.procesar(buf, n, gBandas)
                 if (procMseb != null) procMseb.procesar(buf, n, mseb)
+                if (master != 1f) for (i in 0 until n * 2) buf[i] *= master
             }
             salida.clear()
             for (i in 0 until n * 2) {
@@ -100,10 +107,10 @@ object Exportador {
     /** Mezcla actual (ganancias de pistas y bandas) → un WAV. */
     fun exportarMezcla(
         ctx: Context, c: Cancion, gPistas: FloatArray, gBandas: FloatArray, original: Boolean,
-        cantantes: Boolean, descripcion: String, mseb: FloatArray?, progreso: (Float) -> Unit,
+        cantantes: Boolean, descripcion: String, mseb: FloatArray?, extra: ExtraMseb, progreso: (Float) -> Unit,
     ): String {
         val (os, ruta, cerrar) = abrir(ctx, "${c.titulo} - $descripcion")
-        os.use { render(it, c, gPistas, gBandas, original, cantantes, true, progreso, mseb) }
+        os.use { render(it, c, gPistas, gBandas, original, cantantes, true, progreso, mseb, extra) }
         cerrar()
         return ruta
     }

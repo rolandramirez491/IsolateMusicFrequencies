@@ -20,6 +20,8 @@ import com.isolatemusic.frequencies.audio.Reproductor
 import com.isolatemusic.frequencies.audio.Separador
 import com.isolatemusic.frequencies.audio.Karaoke
 import com.isolatemusic.frequencies.audio.IaMseb
+import com.isolatemusic.frequencies.audio.ModoIa
+import com.isolatemusic.frequencies.audio.ExtraMseb
 import com.isolatemusic.frequencies.audio.MsebInfo
 import com.isolatemusic.frequencies.audio.Letras
 import com.isolatemusic.frequencies.audio.MascarasVoces
@@ -57,6 +59,8 @@ data class Mezcla(
     /** MSEB: encendido y sus 10 controles (−100..100). */
     val msebOn: Boolean = true,
     val mseb: List<Float> = List(MsebInfo.N) { 0f },
+    /** Bajo MAX, limpieza de graves y volumen general (los pone la IA). */
+    val extra: ExtraMseb = ExtraMseb(),
 ) {
     fun pistaSuena(i: Int): Boolean = if (pistaSolo.any { it }) pistaSolo[i] else pistaOn[i]
     fun bandaSuena(i: Int): Boolean = if (bandaSolo.any { it }) bandaSolo[i] else bandaOn[i]
@@ -476,11 +480,12 @@ object Motor {
         cerrarCancion()
         val r = Reproductor(c)
         r.alTerminar = { _reproduciendo.value = false }
+        _msebIaValores.value = null
         val guardado = leerMseb(c)
-        _mezcla.value = if (guardado != null) Mezcla(msebOn = guardado.first, mseb = guardado.second) else Mezcla()
+        _mezcla.value = guardado ?: Mezcla()
         aplicar(r, _mezcla.value)
         _reproductor.value = r
-        _msebIa.value = null
+        _msebIa.value = _msebIaValores.value?.let { "Último ajuste: IA ${it.modo}" }
         // Primera vez que se abre: la IA ajusta el MSEB sola
         if (guardado == null) ajustarMsebConIa()
     }
@@ -497,7 +502,7 @@ object Motor {
         _mezcla.value = m
         _reproductor.value?.let { r ->
             aplicar(r, m)
-            if (m.mseb != antes.mseb || m.msebOn != antes.msebOn) guardarMseb(r.cancion, m)
+            if (m.mseb != antes.mseb || m.msebOn != antes.msebOn || m.extra != antes.extra) guardarMseb(r.cancion, m)
         }
     }
 
@@ -505,43 +510,86 @@ object Motor {
     // MSEB (ajustes por canción + IA local)
     // ------------------------------------------------------------------
 
+    /** Lo último que puso la IA en una canción (para volver a eso después de "Todo en 0"). */
+    data class IaGuardada(val modo: String, val valores: List<Float>, val extra: ExtraMseb)
+
     private val _msebIa = MutableStateFlow<String?>(null)
     /** Texto de lo que hizo la IA del MSEB ("Analizando…" mientras trabaja). */
     val msebIa: StateFlow<String?> = _msebIa
+    private val _msebIaValores = MutableStateFlow<IaGuardada?>(null)
+    val msebIaValores: StateFlow<IaGuardada?> = _msebIaValores
 
     private fun archivoMseb(c: Cancion) = File(c.carpeta, "mseb.json")
 
+    private fun jsonExtra(j: org.json.JSONObject, e: ExtraMseb) =
+        j.put("bm", e.bajoMaxDb.toDouble()).put("lg", e.limpiar).put("md", e.masterDb.toDouble())
+
+    private fun leerExtra(j: org.json.JSONObject) = ExtraMseb(
+        j.optDouble("bm", 0.0).toFloat(), j.optBoolean("lg", false), j.optDouble("md", 0.0).toFloat(),
+    )
+
     private fun guardarMseb(c: Cancion, m: Mezcla) {
         try {
-            val j = org.json.JSONObject().put("on", m.msebOn)
-                .put("v", org.json.JSONArray(m.mseb.map { it.toDouble() }))
+            val j = jsonExtra(org.json.JSONObject().put("on", m.msebOn)
+                .put("v", org.json.JSONArray(m.mseb.map { it.toDouble() })), m.extra)
+            _msebIaValores.value?.let { ia ->
+                j.put("ia", jsonExtra(org.json.JSONObject().put("modo", ia.modo)
+                    .put("v", org.json.JSONArray(ia.valores.map { it.toDouble() })), ia.extra))
+            }
             archivoMseb(c).writeText(j.toString())
         } catch (_: Exception) {}
     }
 
-    private fun leerMseb(c: Cancion): Pair<Boolean, List<Float>>? = try {
+    private fun leerMseb(c: Cancion): Mezcla? = try {
         val j = org.json.JSONObject(archivoMseb(c).readText())
         val a = j.getJSONArray("v")
-        j.getBoolean("on") to List(MsebInfo.N) { a.getDouble(it).toFloat() }
+        val valores = List(MsebInfo.N) { a.getDouble(it).toFloat() }
+        val extra = leerExtra(j)
+        val ia = j.optJSONObject("ia")
+        _msebIaValores.value = when {
+            ia != null -> {
+                val v = ia.getJSONArray("v")
+                IaGuardada(ia.optString("modo", "equilibrada"), List(MsebInfo.N) { v.getDouble(it).toFloat() }, leerExtra(ia))
+            }
+            j.optJSONArray("ia") != null -> {   // formato anterior: solo los valores
+                val v = j.getJSONArray("ia")
+                IaGuardada("equilibrada", List(MsebInfo.N) { v.getDouble(it).toFloat() }, ExtraMseb())
+            }
+            valores.any { it != 0f } -> IaGuardada("equilibrada", valores, extra)  // aún más antiguo
+            else -> null
+        }
+        Mezcla(msebOn = j.getBoolean("on"), mseb = valores, extra = extra)
     } catch (_: Exception) { null }
 
-    /** La IA analiza la canción y mueve los controles del MSEB. */
-    fun ajustarMsebConIa() {
+    /** Todo el MSEB en 0 (y sin Bajo MAX): para comparar con lo que hizo la IA. */
+    fun msebEnCero() = cambiarMezcla { it.copy(mseb = List(MsebInfo.N) { 0f }, extra = ExtraMseb()) }
+
+    /** Vuelve a lo último que hizo la IA (después de "Todo en 0" o de mover los controles a mano). */
+    fun volverAMsebIa() {
+        val ia = _msebIaValores.value ?: return
+        cambiarMezcla { it.copy(msebOn = true, mseb = ia.valores, extra = ia.extra) }
+    }
+
+    /** La IA analiza la canción y mueve los controles del MSEB según el modo. */
+    fun ajustarMsebConIa(modo: ModoIa = ModoIa.EQUILIBRADA) {
         val c = _reproductor.value?.cancion ?: return
-        if (_msebIa.value == "Analizando…") return
-        _msebIa.value = "Analizando…"
+        if (_msebIa.value?.startsWith("Analizando") == true) return
+        _msebIa.value = "Analizando (${modo.nombre})…"
         alcance.launch(Dispatchers.Default) {
             try {
                 val t0 = System.currentTimeMillis()
                 val mez = monoPcm(c.original, c.escala)
                 val voz = monoPcm(c.pista(Pistas.VOZ), c.escala)
                 val bat = monoPcm(c.pista(Pistas.BATERIA), c.escala)
-                val v = IaMseb.analizar(mez, voz, { i -> mez(i) - voz(i) }, bat, c.frames)
-                Log.i(TAG, "IA MSEB en ${System.currentTimeMillis() - t0} ms: ${v.joinToString()}")
+                val baj = monoPcm(c.pista(Pistas.BAJO), c.escala)
+                val r = IaMseb.analizarModo(modo, mez, voz, { i -> mez(i) - voz(i) }, bat, baj, c.frames)
+                Log.i(TAG, "IA MSEB ${modo.nombre} en ${System.currentTimeMillis() - t0} ms: " +
+                    "${r.valores.joinToString()} | ${r.extra}")
                 if (_reproductor.value?.cancion?.id == c.id) {
-                    cambiarMezcla { it.copy(msebOn = true, mseb = v.toList()) }
+                    _msebIaValores.value = IaGuardada(modo.nombre, r.valores.toList(), r.extra)
+                    cambiarMezcla { it.copy(msebOn = true, mseb = r.valores.toList(), extra = r.extra) }
                 }
-                _msebIa.value = IaMseb.resumen(v)
+                _msebIa.value = IaMseb.resumen(r)
             } catch (e: Throwable) {
                 Log.e(TAG, "IA MSEB", e)
                 _msebIa.value = "No se pudo analizar: ${e.message}"
@@ -556,6 +604,9 @@ object Motor {
         r.cantantes = m.cantantes
         r.msebOn = m.msebOn
         m.mseb.toFloatArray().copyInto(r.msebValores)
+        r.bajoMaxDb = m.extra.bajoMaxDb
+        r.limpiarGraves = m.extra.limpiar
+        r.masterDb = m.extra.masterDb
     }
 
     fun reproducir() {
@@ -613,7 +664,7 @@ object Motor {
             try {
                 val ruta = Exportador.exportarMezcla(
                     app, r.cancion, m.gananciasPistas(), m.gananciasBandas(), m.original, m.cantantes,
-                    m.descripcion(r.cancion), if (m.msebOn) m.mseb.toFloatArray() else null,
+                    m.descripcion(r.cancion), if (m.msebOn) m.mseb.toFloatArray() else null, m.extra,
                 ) { _exportando.value = it }
                 avisar("Guardado en $ruta")
             } catch (e: Exception) {

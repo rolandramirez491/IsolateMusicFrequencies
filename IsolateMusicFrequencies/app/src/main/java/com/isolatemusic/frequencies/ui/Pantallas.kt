@@ -384,7 +384,7 @@ fun PantallaProcesando() {
 
 private class Preset(val nombre: String, val aplicar: (Mezcla) -> Mezcla)
 
-private fun limpia(m: Mezcla) = Mezcla(cantantes = m.cantantes, msebOn = m.msebOn, mseb = m.mseb)
+private fun limpia(m: Mezcla) = Mezcla(cantantes = m.cantantes, msebOn = m.msebOn, mseb = m.mseb, extra = m.extra)
 private fun soloPistas(m: Mezcla, vararg p: Int) = limpia(m).copy(pistaSolo = List(Pistas.N) { it in p })
 private fun sinPistas(m: Mezcla, vararg p: Int) = limpia(m).copy(pistaOn = List(Pistas.N) { it !in p })
 
@@ -838,6 +838,8 @@ private val Amarillo = Color(0xFFFFD60A)
 @Composable
 private fun SeccionMseb(m: Mezcla) {
     val ia by Motor.msebIa.collectAsState()
+    val valoresIa by Motor.msebIaValores.collectAsState()
+    val ceros = List(MsebInfo.N) { 0f }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -851,19 +853,66 @@ private fun SeccionMseb(m: Mezcla) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Los modos de la IA
+            val ocupada = ia?.startsWith("Analizando") == true
+            @Composable
+            fun BotonIa(texto: String, modo: com.isolatemusic.frequencies.audio.ModoIa, mod: Modifier) {
+                val elegido = valoresIa?.modo == modo.nombre
                 Button(
-                    onClick = { Motor.ajustarMsebConIa() }, enabled = ia != "Analizando…",
-                    colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
-                ) { Text("✨ Ajustar con IA", fontWeight = FontWeight.Bold) }
-                OutlinedButton(onClick = { Motor.cambiarMezcla { it.copy(mseb = List(MsebInfo.N) { 0f }) } }) {
-                    Text("Todo en 0", color = Color.White)
-                }
+                    onClick = { Motor.ajustarMsebConIa(modo) }, enabled = !ocupada, modifier = mod,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (elegido) Amarillo else Color(0xFF2A2A1A),
+                        contentColor = if (elegido) Color.Black else Amarillo,
+                    ),
+                ) { Text(texto, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 13.sp) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonIa("✨ IA equilibrada", com.isolatemusic.frequencies.audio.ModoIa.EQUILIBRADA, Modifier.weight(1f))
+                BotonIa("🔊 IA bajos", com.isolatemusic.frequencies.audio.ModoIa.BAJOS, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonIa("🌿 IA natural", com.isolatemusic.frequencies.audio.ModoIa.NATURAL, Modifier.weight(1f))
+                BotonIa("💥 Bajo MAX IA", com.isolatemusic.frequencies.audio.ModoIa.BAJO_MAX, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            // Comparar: todo en 0 ↔ lo último que hizo la IA
+            val iaV = valoresIa
+            val enCero = m.mseb == ceros && m.extra == com.isolatemusic.frequencies.audio.ExtraMseb()
+            val enIa = iaV != null && m.mseb == iaV.valores && m.extra == iaV.extra
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { Motor.msebEnCero() }, enabled = !enCero,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Todo en 0", color = if (enCero) TextoSuave else Color.White, maxLines = 1) }
+                OutlinedButton(
+                    onClick = { Motor.volverAMsebIa() }, enabled = iaV != null && !enIa,
+                    modifier = Modifier.weight(1f),
+                ) { Text("↩ Lo de la IA", color = if (iaV != null && !enIa) Amarillo else TextoSuave, maxLines = 1) }
+            }
+            Text(
+                when {
+                    enCero && iaV != null -> "Escuchando sin MSEB (todo en 0). Toca \"↩ Lo de la IA\" para comparar."
+                    enIa -> "Escuchando lo que ajustó la IA (${iaV!!.modo}). Toca \"Todo en 0\" para comparar."
+                    iaV != null -> "Ajuste a mano. \"↩ Lo de la IA\" vuelve a lo último que hizo la IA."
+                    else -> ""
+                },
+                color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+            if (m.extra.bajoMaxDb > 0f || m.extra.limpiar) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "💥 Bajo MAX: bajo +${m.extra.bajoMaxDb.roundToInt()} dB" +
+                        (if (m.extra.limpiar) " · graves limpios en voces e instrumentos" else "") +
+                        (if (m.extra.masterDb < -0.4f) " · volumen general ${"%.1f".format(m.extra.masterDb)} dB" else ""),
+                    color = Amarillo, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
             }
             ia?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (it == "Analizando…") "La IA está escuchando la canción…" else "IA: $it",
+                    if (it.startsWith("Analizando")) "La IA está escuchando la canción… (${it.substringAfter("(").substringBefore(")")})" else it,
                     color = Amarillo.copy(alpha = 0.85f), fontSize = 12.sp,
                 )
             }

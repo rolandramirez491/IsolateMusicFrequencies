@@ -62,8 +62,33 @@ class MotorMezcla(val cancion: Cancion) {
     }
     private val mascaras: MascarasVoces? = if (separadas) MascarasVoces.leer(cancion.mascaras) else null
     private val tmp = ShortArray(8192 * 2)
+    private val ftmp = FloatArray(8192 * 2)
     val gAct = FloatArray(Pistas.N) { 1f }
     var cantantesAct = true
+
+    // Bajo MAX: el bajo y el golpe grave de la batería suben por separado y al resto se le limpian los graves
+    private val filtrosPista = Array(Pistas.N) { Biquad2() }
+    private var bajoMaxAct = Float.NaN
+    private var limpiarAct: Boolean? = null
+
+    private fun configurarBajoMax(db: Float, limpiar: Boolean) {
+        if (db == bajoMaxAct && limpiar == limpiarAct) return
+        for (s in 0 until Pistas.N) {
+            val c = when {
+                s == Pistas.BAJO -> Biquad2.coef(1, 120.0, 0.707, db.toDouble(), 44100.0)
+                s == Pistas.BATERIA -> Biquad2.coef(1, 70.0, 0.707, 0.6 * db, 44100.0)
+                limpiar -> Biquad2.coef(4, 80.0, 0.707, 0.0, 44100.0)
+                else -> null
+            }
+            if (c != null) filtrosPista[s].fijar(c)
+            if (bajoMaxAct.isNaN() || (limpiarAct != limpiar)) filtrosPista[s].reiniciar()
+        }
+        bajoMaxAct = db; limpiarAct = limpiar
+    }
+
+    /** Bajo MAX en dB (0 = apagado) y si se limpian los graves de voces e instrumentos. Llamar antes de [mezclar]. */
+    var bajoMaxDb = 0f
+    var limpiarGraves = false
 
     /** Nivel RMS de cada pista en el último bloque (antes de su volumen). */
     val nivel = FloatArray(Pistas.N)
@@ -106,10 +131,28 @@ class MotorMezcla(val cancion: Cancion) {
                 g0 = gAct[s]; g1 = gObj[s]
             }
             if (g0 == 0f && g1 == 0f) continue
-            for (i in 0 until n) {
-                val g = (g0 + (g1 - g0) * (i + 1) / n) * k
-                buf[2 * i] += tmp[2 * i] * g
-                buf[2 * i + 1] += tmp[2 * i + 1] * g
+            val filtrar = when {
+                s == Pistas.BAJO || s == Pistas.BATERIA -> bajoMaxDb != 0f
+                else -> limpiarGraves
+            }
+            if (filtrar) {
+                configurarBajoMax(bajoMaxDb, limpiarGraves)
+                val f = filtrosPista[s]
+                for (i in 0 until n) {
+                    ftmp[2 * i] = f.proceso(tmp[2 * i].toDouble(), 0).toFloat()
+                    ftmp[2 * i + 1] = f.proceso(tmp[2 * i + 1].toDouble(), 1).toFloat()
+                }
+                for (i in 0 until n) {
+                    val g = (g0 + (g1 - g0) * (i + 1) / n) * k
+                    buf[2 * i] += ftmp[2 * i] * g
+                    buf[2 * i + 1] += ftmp[2 * i + 1] * g
+                }
+            } else {
+                for (i in 0 until n) {
+                    val g = (g0 + (g1 - g0) * (i + 1) / n) * k
+                    buf[2 * i] += tmp[2 * i] * g
+                    buf[2 * i + 1] += tmp[2 * i + 1] * g
+                }
             }
         }
         if (separadas) {
@@ -154,6 +197,10 @@ class Reproductor(val cancion: Cancion) {
     /** MSEB encendido y sus 10 controles (−100..100). */
     @Volatile var msebOn = true
     val msebValores = FloatArray(MsebInfo.N)
+    /** Bajo MAX (dB), limpieza de graves y volumen general (dB) que calcula la IA. */
+    @Volatile var bajoMaxDb = 0f
+    @Volatile var limpiarGraves = false
+    @Volatile var masterDb = 0f
 
     /** Nivel (RMS) de cada pista, para los medidores. */
     val nivel: FloatArray get() = motor.nivel
@@ -249,6 +296,7 @@ class Reproductor(val cancion: Cancion) {
         filtro.fijar(gananciaBanda)
         val mseb = Mseb(SR.toDouble())
         val vMseb = FloatArray(MsebInfo.N)
+        var mAct = 1f
         val lectorOriginal = bufOriginal.duplicate()
         var pendiente = 0
         var escritas = 0
@@ -293,10 +341,20 @@ class Reproductor(val cancion: Cancion) {
                 gananciaPista.copyInto(gObj)
                 val on = msebOn
                 if (on) aplicarVozMseb(gObj, msebValores[MsebInfo.VOZ])
+                motor.bajoMaxDb = if (on) bajoMaxDb else 0f
+                motor.limpiarGraves = on && limpiarGraves
                 motor.mezclar(posLectura, n, buf, gObj, cantantes)
                 for (b in 0 until Bandas.N) bObj[b] = gananciaBanda[b]
                 filtro.procesar(buf, n, bObj)
                 if (on) { msebValores.copyInto(vMseb); mseb.procesar(buf, n, vMseb) }
+                val mObj = if (on) Math.pow(10.0, masterDb / 20.0).toFloat() else 1f
+                if (mObj != 1f || mAct != 1f) {
+                    for (i in 0 until n) {
+                        val g = mAct + (mObj - mAct) * (i + 1) / n
+                        buf[2 * i] *= g; buf[2 * i + 1] *= g
+                    }
+                }
+                mAct = mObj
 
                 val oObj = if (original) 1f else 0f
                 if (oAct > 0f || oObj > 0f) {
