@@ -1,0 +1,24 @@
+# Android / Gradle
+.gradle/
+build/
+.idea/
+.kotlin/
+*.iml
+local.properties
+captures/
+
+# Firma del APK (secreta: nunca se sube)
+IsolateMusicFrequencies/firma/
+*.jks
+*.keystore
+
+# Archivos pesados: van como descarga en la Release de GitHub
+*.apk
+*.onnx
+herramientas/modelo/
+
+# Python
+__pycache__/
+
+# Notas locales para retomar el trabajo
+PARA_RETOMAR.md

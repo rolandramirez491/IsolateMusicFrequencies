@@ -1,0 +1,111 @@
+package com.isolatemusic.frequencies.audio
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * FFT real de tamaño [n] (potencia de 2) hecha con una FFT compleja de n/2.
+ * No es segura entre hilos: usar una instancia por hilo.
+ */
+class FftReal(val n: Int) {
+    private val m = n / 2
+    private val cosT = FloatArray(m / 2)
+    private val sinT = FloatArray(m / 2)
+    private val rev = IntArray(m)
+    private val wCos = FloatArray(m + 1)
+    private val wSin = FloatArray(m + 1)
+    private val zr = FloatArray(m)
+    private val zi = FloatArray(m)
+
+    init {
+        require(n >= 4 && (n and (n - 1)) == 0) { "n debe ser potencia de 2" }
+        for (k in 0 until m / 2) {
+            val a = 2.0 * PI * k / m
+            cosT[k] = cos(a).toFloat(); sinT[k] = sin(a).toFloat()
+        }
+        val bits = Integer.numberOfTrailingZeros(m)
+        for (i in 0 until m) rev[i] = Integer.reverse(i) ushr (32 - bits)
+        for (k in 0..m) {
+            val a = 2.0 * PI * k / n
+            wCos[k] = cos(a).toFloat(); wSin[k] = sin(a).toFloat()
+        }
+    }
+
+    private fun fftCompleja(re: FloatArray, im: FloatArray, inversa: Boolean) {
+        for (i in 0 until m) {
+            val j = rev[i]
+            if (j > i) {
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
+            }
+        }
+        val signo = if (inversa) 1f else -1f
+        var len = 2
+        while (len <= m) {
+            val half = len shr 1
+            val step = m / len
+            var i = 0
+            while (i < m) {
+                var k = 0
+                var a = i
+                val fin = i + half
+                while (a < fin) {
+                    val wr = cosT[k]
+                    val wi = signo * sinT[k]
+                    val b = a + half
+                    val rb = re[b]; val ib = im[b]
+                    val tr = rb * wr - ib * wi
+                    val ti = rb * wi + ib * wr
+                    val ra = re[a]; val ia = im[a]
+                    re[b] = ra - tr; im[b] = ia - ti
+                    re[a] = ra + tr; im[a] = ia + ti
+                    k += step
+                    a++
+                }
+                i += len
+            }
+            len = len shl 1
+        }
+    }
+
+    /** DFT directa (sin escala) de n muestras reales: bins 0..n/2 en [outRe]/[outIm]. */
+    fun directa(x: FloatArray, xOff: Int, outRe: FloatArray, outIm: FloatArray) {
+        for (j in 0 until m) {
+            zr[j] = x[xOff + 2 * j]; zi[j] = x[xOff + 2 * j + 1]
+        }
+        fftCompleja(zr, zi, false)
+        for (k in 0..m) {
+            val k1 = if (k == m) 0 else k
+            val k2 = if (k == 0) 0 else m - k
+            val ar = zr[k1]; val ai = zi[k1]
+            val br = zr[k2]; val bi = -zi[k2]
+            val feR = 0.5f * (ar + br); val feI = 0.5f * (ai + bi)
+            val foR = 0.5f * (ai - bi); val foI = -0.5f * (ar - br)
+            val c = wCos[k]; val s = wSin[k]
+            outRe[k] = feR + (foR * c + foI * s)
+            outIm[k] = feI + (foI * c - foR * s)
+        }
+    }
+
+    /** Inversa (escala 1/n, igual que irfft): bins 0..n/2 → n muestras reales en [out]. */
+    fun inversa(inRe: FloatArray, inIm: FloatArray, out: FloatArray, outOff: Int) {
+        for (k in 0 until m) {
+            val ar = inRe[k]; val ai = inIm[k]
+            val br = inRe[m - k]; val bi = -inIm[m - k]
+            val feR = 0.5f * (ar + br); val feI = 0.5f * (ai + bi)
+            val dr = 0.5f * (ar - br); val di = 0.5f * (ai - bi)
+            val c = wCos[k]; val s = wSin[k]
+            val foR = dr * c - di * s
+            val foI = dr * s + di * c
+            zr[k] = feR - foI
+            zi[k] = feI + foR
+        }
+        fftCompleja(zr, zi, true)
+        val esc = 1f / m
+        for (j in 0 until m) {
+            out[outOff + 2 * j] = zr[j] * esc
+            out[outOff + 2 * j + 1] = zi[j] * esc
+        }
+    }
+}
