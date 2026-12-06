@@ -718,6 +718,65 @@ object Motor {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Desdoblar MQA sin separar (una o varias canciones)
+    // ------------------------------------------------------------------
+
+    data class ResMqa(val titulo: String, val texto: String, val ok: Boolean, val espectros: File?)
+    data class LoteMqa(
+        val total: Int, val hecho: Int, val actual: String, val progreso: Float,
+        val resultados: List<ResMqa>, val terminado: Boolean,
+    )
+
+    private val _loteMqa = MutableStateFlow<LoteMqa?>(null)
+    val loteMqa: StateFlow<LoteMqa?> = _loteMqa
+    @Volatile private var cancelarLote = false
+
+    fun cancelarLoteMqa() { cancelarLote = true }
+    fun olvidarLoteMqa() { if (_loteMqa.value?.terminado == true) _loteMqa.value = null }
+
+    /** Carpeta de los espectros de las canciones desdobladas sin separar. */
+    fun carpetaEspectrosMqa(): File = File(app.getExternalFilesDir(null) ?: app.filesDir, "mqa_espectros").also { it.mkdirs() }
+
+    fun desdoblarArchivos(uris: List<Uri>) {
+        if (uris.isEmpty() || _loteMqa.value?.terminado == false) return
+        cancelarLote = false
+        val res = ArrayList<ResMqa>()
+        _loteMqa.value = LoteMqa(uris.size, 0, "", 0f, emptyList(), false)
+        ServicioTrabajo.asegurar(app)
+        alcance.launch(Dispatchers.IO) {
+            for ((i, uri) in uris.withIndex()) {
+                if (cancelarLote) break
+                val titulo = nombreDe(uri)
+                _loteMqa.value = LoteMqa(uris.size, i, titulo, 0f, res.toList(), false)
+                val t0 = System.currentTimeMillis()
+                try {
+                    // ¿cabe? (el FLAC se arma en la memoria interna y luego se copia a Música)
+                    val cuadros = try {
+                        com.isolatemusic.frequencies.audio.LectorFlac.leerInfo(com.isolatemusic.frequencies.audio.Origenes.abrir(app, uri)).totalMuestras
+                    } catch (_: Exception) { throw IllegalStateException("No es un FLAC") }
+                    val necesita = 2 * com.isolatemusic.frequencies.audio.Desdoblador.tamanoEstimado(cuadros) + (300L shl 20)
+                    val libre = android.os.StatFs(app.cacheDir.path).availableBytes
+                    require(libre >= necesita) { "No hay espacio: necesita ${necesita shr 20} MB y hay ${libre shr 20} MB libres" }
+                    val esp = File(carpetaEspectrosMqa(), titulo.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(100) + ".json")
+                    val r = com.isolatemusic.frequencies.audio.Desdoblador.desdoblar(app, titulo, uri, esp, { p ->
+                        _loteMqa.value = LoteMqa(uris.size, i, titulo, p, res.toList(), false)
+                    }) { cancelarLote }
+                    Log.i(TAG, "MQA $titulo desdoblada en ${System.currentTimeMillis() - t0} ms: ${r.ruta}")
+                    res += ResMqa(titulo, "FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(r.sr)} kHz · " +
+                        "máster MQA de ${com.isolatemusic.frequencies.audio.Origen.khz(r.info.frecuenciaOriginal)} kHz · ${r.ruta}", true, esp)
+                } catch (e: Throwable) {
+                    Log.e(TAG, "MQA $titulo", e)
+                    if (e is Decodificador.Cancelado) break
+                    res += ResMqa(titulo, e.message ?: e.toString(), false, null)
+                }
+            }
+            _loteMqa.value = LoteMqa(uris.size, res.size, "", 1f, res.toList(), true)
+            avisar(if (cancelarLote) "Desdoble MQA cancelado (${res.count { it.ok }} listas)"
+                else "MQA: ${res.count { it.ok }} de ${uris.size} desdobladas en Música/IsolateMusicFrequencies")
+        }
+    }
+
     /** "Desdoblar MQA": como un reproductor MQA, a FLAC 24 bits / 352,8 kHz (sin MSEB). */
     fun desdoblarMqa() {
         val r = _reproductor.value ?: return

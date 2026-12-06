@@ -49,8 +49,20 @@ object Desdoblador {
 
     class Resultado(val ruta: String, val sr: Int, val decodifico: Boolean, val info: InfoMqa)
 
-    fun desdoblar(ctx: Context, c: Cancion, uri: Uri, progreso: (Float) -> Unit): Resultado {
-        val info = Mqa.detectar(Origenes.abrir(ctx, uri)) ?: error("Esta canción no tiene MQA")
+    fun desdoblar(ctx: Context, c: Cancion, uri: Uri, progreso: (Float) -> Unit): Resultado =
+        desdoblar(ctx, c.titulo, uri, Espectro.archivo(c.carpeta), progreso) { false }
+
+    /** Bytes que ocupará más o menos el FLAC desdoblado (medido: ~0,6 de 24 bits × 8 sin comprimir). */
+    fun tamanoEstimado(cuadros: Long): Long = (cuadros * 8 * 6 * 0.65).toLong()
+
+    /**
+     * Desdobla [uri] (un FLAC con MQA, no hace falta separarlo) y guarda el resultado en Música; [espectros] es
+     * dónde se dejan los espectros para las gráficas de diferencia.
+     */
+    fun desdoblar(
+        ctx: Context, titulo: String, uri: Uri, espectros: File, progreso: (Float) -> Unit, cancelado: () -> Boolean,
+    ): Resultado {
+        val info = Mqa.detectar(Origenes.abrir(ctx, uri)) ?: error("No tiene MQA")
         val tmp = File(ctx.cacheDir, "mqa").also { it.deleteRecursively(); it.mkdirs() }
         var ad = 0L; var dec = 0L; var r2 = 0L; var r4 = 0L
         try {
@@ -151,6 +163,7 @@ object Desdoblador {
                     }
                 }
                 leidos += n
+                if (cancelado()) throw Decodificador.Cancelado()
                 sacar()
                 progreso(0.97f * leidos / total)
             }
@@ -163,11 +176,12 @@ object Desdoblador {
 
             val nombreOrig = "MQA original (${Origen.khz(sr)} kHz / ${lector.info.bits} bits)"
             val nombreSal = "Desdoblada MQA (${Origen.khz(srSal)} kHz / 24 bits)"
-            Espectro.archivo(c.carpeta).writeText(JSONObject()
+            espectros.parentFile?.mkdirs()
+            espectros.writeText(JSONObject()
                 .put("original", espOrig.json(nombreOrig)).put("guardada", espSal.json(nombreSal))
                 .put("mqa", info.frecuenciaOriginal).put("decodifico", decodifico).put("filtro", filtro)
                 .put("fecha", System.currentTimeMillis()).toString())
-            val ruta = Exportador.publicar(ctx, "${c.titulo} (MQA ${Origen.khz(srSal)} kHz)", "flac", "audio/flac", salida)
+            val ruta = Exportador.publicar(ctx, "$titulo (MQA ${Origen.khz(srSal)} kHz)", "flac", "audio/flac", salida)
             progreso(1f)
             return Resultado(ruta, srSal, decodifico, info)
         } finally {

@@ -175,6 +175,15 @@ fun PantallaInicio() {
             empezar(uri)
         }
     }
+    val elegirMqa = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) pedirNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+            Motor.desdoblarArchivos(uris)
+        }
+    }
+    val lote by Motor.loteMqa.collectAsState()
     LaunchedEffect(tienePermiso) { if (tienePermiso && musica == null) Motor.cargarMusicaTelefono() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -224,6 +233,16 @@ fun PantallaInicio() {
                 colors = ButtonDefaults.buttonColors(containerColor = Violeta),
             ) { Text("🎵  Elegir canción para separar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         }
+        item {
+            OutlinedButton(
+                onClick = { elegirMqa.launch(arrayOf("audio/flac", "audio/x-flac", "audio/*")) },
+                enabled = lote?.terminado != false,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("🎚️  Desdoblar MQA (sin separar) → FLAC 24 bits / 352,8 kHz", color = Turquesa, fontWeight = FontWeight.SemiBold) }
+            Text("Elige una o varias canciones MQA. Cada una pesa unos 300 MB a 352,8 kHz.", color = TextoSuave, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp))
+        }
+        lote?.let { l -> item { TarjetaLoteMqa(l) } }
         if (canciones.isNotEmpty()) {
             item { Titulo("Canciones separadas (${canciones.size})") }
             items(canciones, key = { it.id }) { c ->
@@ -981,10 +1000,12 @@ private fun FilaMseb(i: Int, valor: Float, activo: Boolean) {
 // Espectro MQA vs sin MQA
 // ----------------------------------------------------------------------
 
-private class CurvaEspectro(val nombre: String, val sr: Int, val f: DoubleArray, val db: DoubleArray)
+class CurvaEspectro(val nombre: String, val sr: Int, val f: DoubleArray, val db: DoubleArray)
 
-private fun leerEspectros(c: Cancion): Pair<CurvaEspectro, CurvaEspectro>? = try {
-    val j = org.json.JSONObject(com.isolatemusic.frequencies.audio.Espectro.archivo(c.carpeta).readText())
+private fun leerEspectros(c: Cancion) = leerEspectros(com.isolatemusic.frequencies.audio.Espectro.archivo(c.carpeta))
+
+fun leerEspectros(archivo: java.io.File): Pair<CurvaEspectro, CurvaEspectro>? = try {
+    val j = org.json.JSONObject(archivo.readText())
     fun curva(o: org.json.JSONObject): CurvaEspectro {
         val f = o.getJSONArray("f"); val d = o.getJSONArray("db")
         return CurvaEspectro(o.getString("nombre"), o.getInt("sr"), DoubleArray(f.length()) { f.getDouble(it) }, DoubleArray(d.length()) { d.getDouble(it) })
@@ -1030,7 +1051,16 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                     color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 return@Column
             }
-            val (a, b) = datos
+            GraficasDiferencia(datos.first, datos.second)
+        }
+    }
+}
+
+/** Las dos gráficas de "solo lo que cambia": desdoblada menos original, y lo que solo existe por encima de 22 kHz. */
+@Composable
+fun GraficasDiferencia(a: CurvaEspectro, b: CurvaEspectro) {
+    val colB = Turquesa
+    Column {
             Text("Solo se muestra lo que cambia: la desdoblada (${b.nombre.substringAfter("(").substringBefore(")")}) " +
                 "menos el MQA original (${a.nombre.substringAfter("(").substringBefore(")")}).",
                 color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
@@ -1138,6 +1168,34 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                 if (fs2.isNotEmpty()) append("Por encima de ${"%.2f".format(lim / 1000)} kHz la desdoblada agrega contenido que llega hasta ${"%.0f".format(fs2.maxOf { b.db[it] } - musica)} dB respecto a la música (filtro del renderizador MQA).")
             }
             Text(texto, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
+    var abierta by remember(l.resultados.size) { mutableStateOf(l.resultados.size - 1) }
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (l.terminado) "MQA desdobladas" else "Desdoblando MQA ${l.hecho + 1} de ${l.total}",
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                if (l.terminado) TextButton(onClick = { Motor.olvidarLoteMqa() }) { Text("Cerrar", color = TextoSuave) }
+                else TextButton(onClick = { Motor.cancelarLoteMqa() }) { Text("Cancelar", color = Color(0xFFFF4D6D)) }
+            }
+            if (!l.terminado) {
+                Text(l.actual, color = TextoSuave, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LinearProgressIndicator(progress = { (l.hecho + l.progreso) / l.total }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Turquesa)
+            }
+            for ((i, r) in l.resultados.withIndex()) {
+                Spacer(Modifier.height(8.dp))
+                Text((if (r.ok) "✅ " else "⚠️ ") + r.titulo, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { abierta = if (abierta == i) -1 else i })
+                Text(r.texto, color = TextoSuave, fontSize = 12.sp)
+                if (r.ok && abierta == i) {
+                    val d = remember(r.espectros) { r.espectros?.let { leerEspectros(it) } }
+                    if (d != null) GraficasDiferencia(d.first, d.second)
+                } else if (r.ok) Text("Toca el nombre para ver lo que cambia", color = Turquesa, fontSize = 12.sp)
+            }
         }
     }
 }

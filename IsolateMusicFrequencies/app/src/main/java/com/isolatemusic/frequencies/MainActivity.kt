@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("desdoblar")?.let { id ->
             Biblioteca.buscar(this, id)?.let { c -> Motor.abrir(c); Nav.ir(Pantalla.Mezclador(c.id)); Motor.desdoblarMqa() }
         }
+        // adb: --es mqa "<uri1>|<uri2>" desdobla esos MQA sin separarlos
+        i.getStringExtra("mqa")?.let { s -> Motor.desdoblarArchivos(s.split("|").filter { it.isNotBlank() }.map { Uri.parse(it) }) }
         val uri: Uri? = when (i.action) {
             Intent.ACTION_VIEW -> i.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
