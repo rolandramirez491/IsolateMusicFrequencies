@@ -313,6 +313,7 @@ fun PantallaInicio() {
                 }
             }
         }
+        item { SeccionSaborMqa() }
         item { Spacer(Modifier.height(24.dp)) }
     }
 
@@ -1216,6 +1217,11 @@ private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
     var verSaltadas by remember { mutableStateOf(false) }
     val saltadas = l.resultados.filter { it.saltada }
     val agrupar = saltadas.size > 3
+    var porDescargar by remember { mutableStateOf<String?>(null) }
+    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+        val rt = porDescargar
+        if (dest != null && rt != null) Motor.descargar(rt, dest)
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1242,6 +1248,14 @@ private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
                     val d = remember(r.espectros) { r.espectros?.let { leerEspectros(it) } }
                     if (d != null) GraficasDiferencia(d)
                 } else if (r.ok) Text("Toca el nombre para ver lo que cambia", color = Turquesa, fontSize = 12.sp)
+                val ruta = r.ruta
+                if (r.ok && ruta != null && l.terminado) {
+                    TextButton(onClick = { porDescargar = ruta; elegirDestino.launch(ruta.substringAfterLast('/')) },
+                        contentPadding = PaddingValues(0.dp)) { Text("⬇️ Descargar (elige dónde)", color = Turquesa, fontSize = 13.sp) }
+                    val a = r.uri
+                    val b = remember(ruta) { Motor.uriDe(ruta) }
+                    if (a != null && b != null) PruebaCiegas(a, b)
+                }
             }
             if (agrupar) {
                 Spacer(Modifier.height(8.dp))
@@ -1269,5 +1283,117 @@ private fun BotonDesdoblarIgual(r: Motor.ResMqa, terminado: Boolean) {
     val u = r.uri ?: return
     if (terminado) TextButton(onClick = { Motor.desdoblarArchivos(listOf(u), forzar = true) }, contentPadding = PaddingValues(0.dp)) {
         Text("Desdoblar igual", color = Turquesa, fontSize = 13.sp)
+    }
+}
+
+
+/** "Prueba a ciegas" (ABX): A = original, B = desdoblada, X = una de las dos al azar; 10 rondas. */
+@Composable
+private fun PruebaCiegas(a: Uri, b: Uri) {
+    var abierta by remember { mutableStateOf(false) }
+    TextButton(onClick = { abierta = !abierta }, contentPadding = PaddingValues(0.dp)) {
+        Text(if (abierta) "🎧 Cerrar la prueba a ciegas" else "🎧 Prueba a ciegas: original vs desdoblada", color = Turquesa, fontSize = 13.sp)
+    }
+    if (abierta) PanelPruebaCiegas(a, b)
+}
+
+@Composable
+private fun PanelPruebaCiegas(a: Uri, b: Uri) {
+    val jugadores = remember(a, b) {
+        try { listOf(a, b).map { u -> android.media.MediaPlayer().apply { setDataSource(Motor.app, u); prepare() } } }
+        catch (_: Exception) { null }
+    }
+    androidx.compose.runtime.DisposableEffect(jugadores) {
+        onDispose { jugadores?.forEach { try { it.release() } catch (_: Exception) {} } }
+    }
+    var ronda by remember { mutableStateOf(1) }
+    var aciertos by remember { mutableStateOf(0) }
+    var xEsB by remember { mutableStateOf(kotlin.random.Random.nextBoolean()) }
+    var sonando by remember { mutableStateOf("") }
+    var ultimo by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().background(Color(0xFF15151A)).padding(10.dp)) {
+        if (jugadores == null) {
+            Text("No se pudieron abrir los dos archivos para la prueba.", color = TextoSuave, fontSize = 12.sp)
+            return@Column
+        }
+        fun parar() { jugadores.forEach { if (it.isPlaying) it.pause() }; sonando = "" }
+        fun tocar(cual: String) {
+            val pos = jugadores.firstOrNull { it.isPlaying }?.currentPosition ?: jugadores.maxOf { it.currentPosition }
+            val otra = sonando == cual
+            parar()
+            if (otra) return
+            val j = jugadores[when (cual) { "A" -> 0; "B" -> 1; else -> if (xEsB) 1 else 0 }]
+            j.seekTo(pos); j.start(); sonando = cual
+        }
+        Text("A = original · B = desdoblada · X = una de las dos, al azar. Escucha y di cuál es X. Al cambiar sigues en el " +
+            "mismo punto de la canción. Usa audífonos y el mismo volumen. Ojo: el teléfono puede bajar la desdoblada a 48 kHz " +
+            "al reproducirla; la prueba compara lo que de verdad suena.", color = TextoSuave, fontSize = 12.sp)
+        if (ronda <= 10) {
+            Text("Ronda $ronda de 10 · aciertos: $aciertos", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                for (c in listOf("A", "B", "X")) OutlinedButton(onClick = { tocar(c) }, modifier = Modifier.weight(1f)) {
+                    Text(if (sonando == c) "⏸ $c" else "▶ $c", color = if (sonando == c) Turquesa else Color.White)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                for (c in listOf("A", "B")) Button(onClick = {
+                    val bien = (c == "B") == xEsB
+                    if (bien) aciertos++
+                    ultimo = if (bien) "✅ Bien: X era $c" else "❌ No: X era ${if (xEsB) "B" else "A"}"
+                    if (sonando == "X") parar()
+                    ronda++; xEsB = kotlin.random.Random.nextBoolean()
+                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Violeta)) { Text("X es $c") }
+            }
+            if (ultimo.isNotEmpty()) Text(ultimo, color = TextoSuave, fontSize = 12.sp)
+        } else {
+            Text("Resultado: $aciertos de 10", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text(when {
+                aciertos >= 9 -> "Sí distingues la desdoblada: la diferencia es real para tu oído (al azar pasa 1 de cada 100 veces)."
+                aciertos == 8 -> "Probablemente la distingues (8 de 10 al azar pasa 1 de cada 18 veces). Repite para confirmar."
+                else -> "No se puede decir que las distingas: $aciertos de 10 puede ser azar."
+            }, color = TextoSuave, fontSize = 12.sp)
+            TextButton(onClick = { parar(); ronda = 1; aciertos = 0; ultimo = ""; xEsB = kotlin.random.Random.nextBoolean() }) {
+                Text("Repetir la prueba", color = Turquesa)
+            }
+        }
+    }
+}
+
+/** "Volver canción a tipo MQA": lo último de Inicio. */
+@Composable
+private fun SeccionSaborMqa() {
+    val estado by Motor.saborMqa.collectAsState()
+    var entrada by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+        val e = entrada
+        if (dest != null && e != null) Motor.volverTipoMqa(e.first, dest, e.second)
+    }
+    val elegirCancion = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            val t = Motor.tituloDe(u).substringBeforeLast('.')
+            entrada = u to t
+            elegirDestino.launch("$t (sabor MQA).flac")
+        }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("🎚️ Volver canción a tipo MQA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { elegirCancion.launch(arrayOf("audio/flac", "audio/x-flac", "audio/*")) },
+                enabled = estado?.terminado != false, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
+            ) { Text("Elegir canción y dónde guardarla", fontWeight = FontWeight.Bold) }
+            estado?.let { s ->
+                Text(s.texto, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                if (!s.terminado) LinearProgressIndicator(progress = { s.progreso }, Modifier.fillMaxWidth().padding(top = 4.dp), color = Turquesa)
+            }
+            Text("Le da a la canción el sabor del MQA (Master Quality Authenticated): pasa por el mismo filtro del renderizador " +
+                "MQA que usan reproductores como HiBy, que suaviza un poco los agudos más altos y cambia cómo suenan los ataques. " +
+                "No agrega información del máster: eso solo lo tienen los MQA que esconden calidad. Sale en FLAC 24 bits a " +
+                "352,8 kHz (384 kHz si la canción es de 48 kHz) y la guardas donde quieras. Por ahora acepta FLAC de 44,1 o 48 kHz.",
+                color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
     }
 }

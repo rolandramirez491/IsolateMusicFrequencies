@@ -726,6 +726,8 @@ object Motor {
         val titulo: String, val texto: String, val ok: Boolean, val espectros: File?,
         /** No se desdobló porque no esconde calidad ([uri] sirve para "Desdoblar igual"). */
         val saltada: Boolean = false, val uri: Uri? = null,
+        /** Dónde quedó la desdoblada (para "Descargar" y la prueba a ciegas). */
+        val ruta: String? = null,
     )
     data class LoteMqa(
         val total: Int, val hecho: Int, val actual: String, val progreso: Float,
@@ -738,6 +740,61 @@ object Motor {
 
     fun cancelarLoteMqa() { cancelarLote = true }
     fun olvidarLoteMqa() { if (_loteMqa.value?.terminado == true) _loteMqa.value = null }
+
+    fun tituloDe(uri: Uri): String = nombreDe(uri)
+
+    /** Uri de un archivo guardado por la app en Música (ruta "Música/IsolateMusicFrequencies/x.flac" o ruta absoluta). */
+    fun uriDe(ruta: String): Uri? {
+        if (ruta.startsWith("/")) return Uri.fromFile(File(ruta))
+        val nombre = ruta.substringAfterLast('/')
+        return try {
+            app.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Audio.Media._ID),
+                "${MediaStore.Audio.Media.DISPLAY_NAME} = ?", arrayOf(nombre), null)?.use { c ->
+                if (c.moveToFirst()) ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0)) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    /** "Descargar": copia una canción guardada por la app al lugar que eligió el usuario. */
+    fun descargar(ruta: String, destino: Uri) {
+        avisar("Descargando ${ruta.substringAfterLast('/')}…")
+        alcance.launch(Dispatchers.IO) {
+            try {
+                val u = uriDe(ruta) ?: error("no encontré $ruta")
+                app.contentResolver.openInputStream(u)!!.use { i ->
+                    app.contentResolver.openOutputStream(destino, "w")!!.use { o -> i.copyTo(o, 1 shl 20) }
+                }
+                avisar("Descargada: ${ruta.substringAfterLast('/')}, en el lugar que elegiste")
+            } catch (e: Throwable) {
+                Log.e(TAG, "descargar", e); avisar("No se pudo descargar: ${e.message}")
+            }
+        }
+    }
+
+    // "Volver canción a tipo MQA" (sabor MQA) -------------------------------------------------
+    data class TrabajoSabor(val texto: String, val progreso: Float, val terminado: Boolean)
+    private val _saborMqa = MutableStateFlow<TrabajoSabor?>(null)
+    val saborMqa: StateFlow<TrabajoSabor?> = _saborMqa
+
+    fun volverTipoMqa(entrada: Uri, destino: Uri, titulo: String) {
+        if (_saborMqa.value?.terminado == false) return
+        _saborMqa.value = TrabajoSabor("Preparando $titulo…", 0f, false)
+        alcance.launch(Dispatchers.IO) {
+            val tmp = File(app.cacheDir, "sabor_mqa.flac")
+            try {
+                val sr = com.isolatemusic.frequencies.audio.SaborMqa.convertir(app, entrada, tmp) { p ->
+                    _saborMqa.value = TrabajoSabor("Dándole sabor MQA: $titulo", p * 0.9f, false)
+                }
+                _saborMqa.value = TrabajoSabor("Guardando donde elegiste…", 0.92f, false)
+                app.contentResolver.openOutputStream(destino, "w")!!.use { o -> tmp.inputStream().use { it.copyTo(o, 1 shl 20) } }
+                _saborMqa.value = TrabajoSabor("Lista: \"$titulo\" con sabor MQA, FLAC 24 bits / " +
+                    "${com.isolatemusic.frequencies.audio.Origen.khz(sr)} kHz, guardada donde elegiste.", 1f, true)
+            } catch (e: Throwable) {
+                Log.e(TAG, "sabor MQA", e)
+                _saborMqa.value = TrabajoSabor("No se pudo: ${e.message}", 1f, true)
+            } finally { tmp.delete() }
+        }
+    }
 
     /** Carpeta de los espectros de las canciones desdobladas sin separar. */
     fun carpetaEspectrosMqa(): File = File(app.getExternalFilesDir(null) ?: app.filesDir, "mqa_espectros").also { it.mkdirs() }
@@ -778,7 +835,7 @@ object Motor {
                     }) { cancelarLote }
                     Log.i(TAG, "MQA $titulo desdoblada en ${System.currentTimeMillis() - t0} ms: ${r.ruta}")
                     res += ResMqa(titulo, "FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(r.sr)} kHz · " +
-                        "máster MQA de ${com.isolatemusic.frequencies.audio.Origen.khz(r.info.frecuenciaOriginal)} kHz · ${r.ruta}", true, esp)
+                        "máster MQA de ${com.isolatemusic.frequencies.audio.Origen.khz(r.info.frecuenciaOriginal)} kHz · ${r.ruta}", true, esp, uri = uri, ruta = r.ruta)
                 } catch (e: Throwable) {
                     Log.e(TAG, "MQA $titulo", e)
                     if (e is Decodificador.Cancelado) break
