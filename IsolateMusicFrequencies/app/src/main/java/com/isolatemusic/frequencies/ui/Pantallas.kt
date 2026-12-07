@@ -960,7 +960,7 @@ private fun PanelLetra(r: Reproductor, letra: Letra?, tarea: Tarea?, pos: Long) 
                 }
                 else -> {
                     LetraSincronizada(r, letra, pos)
-                    if (!letra.precisa && tarea == null) {
+                    if (!letra.precisa && tarea == null && com.isolatemusic.frequencies.Equipo.letraPrecisa(Motor.app)) {
                         TextButton(onClick = { Motor.generarLetra(r.cancion, precisa = true) }) {
                             Text("✨ Mejorar la letra (más exacta, tarda unos 10 minutos)", color = Turquesa, fontSize = 13.sp)
                         }
@@ -1915,6 +1915,23 @@ fun PantallaAcerca() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Más", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         Text("Isolate Music Frequencies $version", color = TextoSuave, fontSize = 14.sp)
+        Spacer(Modifier.height(12.dp))
+        Titulo("Tu equipo")
+        val eq = remember { com.isolatemusic.frequencies.Equipo.resumen(ctx) }
+        val ram = remember { com.isolatemusic.frequencies.Equipo.ramGb(ctx) }
+        Card(colors = CardDefaults.cardColors(containerColor = Superficie), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text(eq, color = Color.White, fontSize = 13.sp)
+                Text(buildString {
+                    append(if (ram >= 3.5) "✅ Separar, letra rápida y letra precisa." else if (ram >= 2.5) "✅ Separar y letra rápida (la letra precisa necesita 4 GB de RAM)."
+                        else "⚠️ Con menos de 3 GB de RAM separar puede quedarse sin memoria o tardar mucho; lo demás funciona.")
+                    append("\n")
+                    append(if (com.isolatemusic.frequencies.Equipo.sonidoCompleto) "✅ Sonido del celular con 48 bandas."
+                        else "✅ Sonido del celular con el ecualizador básico de Android 8 (menos bandas).")
+                    append("\n✅ Desdoble MQA, sabor MQA, prueba a ciegas, acordes, tono, velocidad, bucle y metrónomo.")
+                }, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Titulo("Inteligencia artificial en tu celular")
         for ((n, d) in listOf(

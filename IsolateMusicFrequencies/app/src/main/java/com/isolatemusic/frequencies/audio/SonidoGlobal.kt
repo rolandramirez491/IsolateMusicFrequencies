@@ -3,7 +3,10 @@ package com.isolatemusic.frequencies.audio
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.Equalizer
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.isolatemusic.frequencies.ServicioSonido
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,9 +19,9 @@ import kotlin.math.sqrt
 
 /**
  * "Sonido del celular": aplica el MSEB o el sabor MQA a TODO lo que suena en el teléfono (Spotify, YouTube, HiBy,
- * juegos…). Usa el procesador de dinámica de Android (DynamicsProcessing) en la mezcla de salida (sesión 0) y, si el
- * teléfono no lo deja, en cada app que anuncia su sesión de audio (como hacen los ecualizadores tipo Wavelet).
- * Es una cosa o la otra: MSEB o sabor MQA.
+ * juegos…). En Android 9+ usa el procesador de dinámica de Android (DynamicsProcessing, 48 bandas + limitador) en la
+ * mezcla de salida (sesión 0) y en cada app que anuncia su sesión de audio. En Android 8 (p. ej. HiBy R5 Gen 1) usa el
+ * ecualizador del sistema (normalmente 5 bandas). Es una cosa o la otra: MSEB o sabor MQA.
  */
 object SonidoGlobal {
     private const val TAG = "SonidoGlobal"
@@ -39,13 +42,55 @@ object SonidoGlobal {
         val global: Boolean? = null,
         val sesiones: Int = 0,
         val curva: List<Float> = List(BANDAS) { 0f },
+        /** Bandas del ecualizador que se usa (48, o las del ecualizador del sistema en Android 8). */
+        val bandasEfecto: Int = BANDAS,
     )
 
     private val _estado = MutableStateFlow(Estado())
     val estado: StateFlow<Estado> = _estado
 
-    private var dpGlobal: DynamicsProcessing? = null
-    private val porSesion = HashMap<Int, DynamicsProcessing>()
+    /** Un efecto de Android aplicado a una sesión de audio. */
+    private interface Efecto { fun aplicar(curvaDb: FloatArray); fun liberar(); val bandas: Int }
+
+    @RequiresApi(28)
+    private class EfectoDp(sesion: Int) : Efecto {
+        private val d = DynamicsProcessing(
+            Int.MAX_VALUE, sesion,
+            DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, BANDAS,
+                false, 0, false, 0, true).build(),
+        )
+        override val bandas = BANDAS
+        override fun aplicar(curvaDb: FloatArray) {
+            val eq = DynamicsProcessing.Eq(true, true, BANDAS)
+            for (i in 0 until BANDAS) eq.setBand(i, DynamicsProcessing.EqBand(true, cortes[i], curvaDb[i]))
+            d.setPreEqAllChannelsTo(eq)
+            // margen para que lo que se sube no sature; el limitador atrapa lo que quede
+            d.setInputGainAllChannelsTo(-max(0f, curvaDb.maxOrNull() ?: 0f))
+            d.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
+            d.enabled = true
+        }
+        override fun liberar() = d.release()
+    }
+
+    /** Android 8: ecualizador del sistema; cada banda toma la curva en su frecuencia central. */
+    private class EfectoEq(sesion: Int) : Efecto {
+        private val e = Equalizer(Int.MAX_VALUE, sesion)
+        override val bandas = e.numberOfBands.toInt()
+        override fun aplicar(curvaDb: FloatArray) {
+            val (minMb, maxMb) = e.bandLevelRange.let { it[0] to it[1] }
+            for (b in 0 until bandas) {
+                val f = e.getCenterFreq(b.toShort()) / 1000f
+                var k = 0; while (k < BANDAS - 1 && centros[k] < f) k++
+                val mb = (curvaDb[k] * 100).toInt().coerceIn(minMb.toInt(), maxMb.toInt())
+                e.setBandLevel(b.toShort(), mb.toShort())
+            }
+            e.enabled = true
+        }
+        override fun liberar() = e.release()
+    }
+
+    private var efectoGlobal: Efecto? = null
+    private val porSesion = HashMap<Int, Efecto>()
     private var curvaMqa: FloatArray? = null
     private var cargado = false
 
@@ -119,9 +164,8 @@ object SonidoGlobal {
             fun mag(f: Double): Double { val k = (f * nf / srSal).toInt().coerceIn(1, nf / 2); return sqrt((re[k] * re[k] + im[k] * im[k]).toDouble()) }
             val ref = mag(1000.0).coerceAtLeast(1e-9)
             for (b in 0 until BANDAS) {
-                val f = min(centros[b].toDouble(), 22000.0)
-                res[b] = (20 * log10(mag(f) / ref + 1e-9)).toFloat().coerceIn(-24f, 6f)
-                if (centros[b] > 22050f) res[b] = res[b - 1]
+                res[b] = if (centros[b] > 22050f && b > 0) res[b - 1]
+                else (20 * log10(mag(centros[b].toDouble()) / ref + 1e-9)).toFloat().coerceIn(-24f, 6f)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "curva MQA", e)
@@ -138,31 +182,17 @@ object SonidoGlobal {
 
     // ------------------------------------------------------------------ efecto de Android
 
-    private fun nuevo(sesion: Int): DynamicsProcessing? = try {
-        val cfg = DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
-            true, BANDAS, false, 0, false, 0, true,
-        ).build()
-        DynamicsProcessing(Int.MAX_VALUE, sesion, cfg).also { aplicar(it) }
+    private fun nuevo(sesion: Int): Efecto? = try {
+        (if (Build.VERSION.SDK_INT >= 28) EfectoDp(sesion) else EfectoEq(sesion)).also { it.aplicar(curva(_estado.value)) }
     } catch (e: Throwable) {
         Log.w(TAG, "no se pudo en la sesión $sesion: ${e.message}"); null
     }
 
-    private fun aplicar(d: DynamicsProcessing) {
-        val g = curva(_estado.value)
-        val eq = DynamicsProcessing.Eq(true, true, BANDAS)
-        for (i in 0 until BANDAS) eq.setBand(i, DynamicsProcessing.EqBand(true, cortes[i], g[i]))
-        d.setPreEqAllChannelsTo(eq)
-        // margen para que lo que se sube no sature; el limitador atrapa lo que quede
-        d.setInputGainAllChannelsTo(-max(0f, g.maxOrNull() ?: 0f))
-        d.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
-        d.enabled = true
-    }
-
     /** Lo llama el servicio al arrancar: intenta la mezcla de todo el celular (sesión 0). */
     fun encender() {
-        if (dpGlobal == null) dpGlobal = nuevo(0)
-        _estado.value = _estado.value.copy(global = dpGlobal != null, sesiones = porSesion.size)
+        if (efectoGlobal == null) efectoGlobal = nuevo(0)
+        _estado.value = _estado.value.copy(global = efectoGlobal != null, sesiones = porSesion.size,
+            bandasEfecto = efectoGlobal?.bandas ?: porSesion.values.firstOrNull()?.bandas ?: BANDAS)
         aplicarATodos()
     }
 
@@ -173,20 +203,21 @@ object SonidoGlobal {
     }
 
     fun cerrarSesion(s: Int) {
-        porSesion.remove(s)?.let { try { it.release() } catch (_: Exception) {} }
+        porSesion.remove(s)?.let { try { it.liberar() } catch (_: Exception) {} }
         _estado.value = _estado.value.copy(sesiones = porSesion.size)
     }
 
     private fun aplicarATodos() {
         if (_estado.value.modo == APAGADO) return
-        dpGlobal?.let { try { aplicar(it) } catch (e: Exception) { Log.w(TAG, "global", e) } }
-        for (d in porSesion.values) try { aplicar(d) } catch (_: Exception) {}
+        val c = curva(_estado.value)
+        efectoGlobal?.let { try { it.aplicar(c) } catch (e: Exception) { Log.w(TAG, "global", e) } }
+        for (d in porSesion.values) try { d.aplicar(c) } catch (_: Exception) {}
     }
 
     fun apagarTodo() {
-        try { dpGlobal?.release() } catch (_: Exception) {}
-        dpGlobal = null
-        for (d in porSesion.values) try { d.release() } catch (_: Exception) {}
+        try { efectoGlobal?.liberar() } catch (_: Exception) {}
+        efectoGlobal = null
+        for (d in porSesion.values) try { d.liberar() } catch (_: Exception) {}
         porSesion.clear()
         _estado.value = _estado.value.copy(global = null, sesiones = 0)
     }
