@@ -239,7 +239,8 @@ fun PantallaInicio() {
                 enabled = lote?.terminado != false,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("🎚️  Desdoblar MQA (sin separar) → FLAC 24 bits / 352,8 kHz", color = Turquesa, fontWeight = FontWeight.SemiBold) }
-            Text("Elige una o varias canciones MQA. Cada una pesa unos 300 MB a 352,8 kHz.", color = TextoSuave, fontSize = 12.sp,
+            Text("Elige una o varias canciones MQA (o toda la carpeta). Solo se desdoblan las que esconden calidad " +
+                "(máster de más kHz que el archivo); las demás se saltan. Cada una pesa unos 300 MB a 352,8 kHz.", color = TextoSuave, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 2.dp))
         }
         lote?.let { l -> item { TarjetaLoteMqa(l) } }
@@ -1004,13 +1005,19 @@ class CurvaEspectro(val nombre: String, val sr: Int, val f: DoubleArray, val db:
 
 private fun leerEspectros(c: Cancion) = leerEspectros(com.isolatemusic.frequencies.audio.Espectro.archivo(c.carpeta))
 
-fun leerEspectros(archivo: java.io.File): Pair<CurvaEspectro, CurvaEspectro>? = try {
+/** Lo guardado al desdoblar: el MQA original, la desdoblada y la desdoblada sin lo escondido (solo el renderizador). */
+class DatosEspectros(val original: CurvaEspectro, val guardada: CurvaEspectro, val base: CurvaEspectro?, val esconde: Boolean?)
+
+fun leerEspectros(archivo: java.io.File): DatosEspectros? = try {
     val j = org.json.JSONObject(archivo.readText())
     fun curva(o: org.json.JSONObject): CurvaEspectro {
         val f = o.getJSONArray("f"); val d = o.getJSONArray("db")
         return CurvaEspectro(o.getString("nombre"), o.getInt("sr"), DoubleArray(f.length()) { f.getDouble(it) }, DoubleArray(d.length()) { d.getDouble(it) })
     }
-    Pair(curva(j.getJSONObject("original")), curva(j.getJSONObject("guardada")))
+    val orig = curva(j.getJSONObject("original"))
+    val m = j.optInt("mqa", 0)
+    DatosEspectros(orig, curva(j.getJSONObject("guardada")), j.optJSONObject("base")?.let { curva(it) },
+        if (j.has("esconde")) j.getBoolean("esconde") else if (m > 0) m > orig.sr else null)
 } catch (_: Exception) { null }
 
 @Composable
@@ -1037,12 +1044,20 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
             if (exportando != null) {
                 Text("Trabajando… ${(exportando * 100).toInt()} %", color = TextoSuave)
                 LinearProgressIndicator(progress = { exportando }, Modifier.fillMaxWidth(), color = Turquesa)
+            } else if (!o.escondeCalidad) {
+                Text("Este MQA no esconde calidad: su máster es de ${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz " +
+                    "y el archivo ya es de ${com.isolatemusic.frequencies.audio.Origen.khz(o.sr)} kHz. Desdoblarlo no agrega nada: " +
+                    "solo lo haría mucho más pesado (unos 300 MB).", color = Color.White, fontSize = 13.sp)
+                OutlinedButton(onClick = { Motor.desdoblarMqa(forzar = true) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("Desdoblar igual → FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(o.srGuardado)} kHz", color = TextoSuave)
+                }
             } else {
                 Button(
                     onClick = { Motor.desdoblarMqa() }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
                 ) { Text("🎚️ Desdoblar MQA → FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(o.srGuardado)} kHz", fontWeight = FontWeight.Bold) }
-                Text("Como un reproductor MQA (HiBy): decodificador y renderizador MQA, sin MSEB. " +
+                Text("Su máster es de ${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz: esconde calidad. " +
+                    "Como un reproductor MQA (HiBy): decodificador y renderizador MQA, sin MSEB. " +
                     "Se guarda en Música/IsolateMusicFrequencies para oírla en cualquier aparato.",
                     color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -1051,15 +1066,18 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                     color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 return@Column
             }
-            GraficasDiferencia(datos.first, datos.second)
+            GraficasDiferencia(datos)
         }
     }
 }
 
-/** Las dos gráficas de "solo lo que cambia": desdoblada menos original, y lo que solo existe por encima de 22 kHz. */
+/**
+ * Las dos gráficas de "solo lo que cambia": 1) desdoblada menos original, hasta el límite de la original;
+ * 2) por encima de ese límite, desdoblada con lo escondido del MQA menos desdoblada sin lo escondido (solo el renderizador).
+ */
 @Composable
-fun GraficasDiferencia(a: CurvaEspectro, b: CurvaEspectro) {
-    val colB = Turquesa
+fun GraficasDiferencia(datos: DatosEspectros) {
+    val a = datos.original; val b = datos.guardada; val base = datos.base
     Column {
             Text("Solo se muestra lo que cambia: la desdoblada (${b.nombre.substringAfter("(").substringBefore(")")}) " +
                 "menos el MQA original (${a.nombre.substringAfter("(").substringBefore(")")}).",
@@ -1072,11 +1090,6 @@ fun GraficasDiferencia(a: CurvaEspectro, b: CurvaEspectro) {
                 val j = a.f.indices.firstOrNull { kotlin.math.abs(a.f[it] - b.f[i]) < 0.5 } ?: continue
                 fd += b.f[i]; dd += b.db[i] - a.db[j]
             }
-            fun media(cv: CurvaEspectro, f0: Double, f1: Double): Double? {
-                val v = cv.f.indices.filter { cv.f[it] in f0..f1 }.map { cv.db[it] }
-                return if (v.isEmpty()) null else v.average()
-            }
-            val musica = media(b, 1000.0, 8000.0) ?: 0.0
             val etiqueta = android.graphics.Paint().apply { color = 0xFF9A9AA5.toInt(); textSize = 26f; isAntiAlias = true }
             val verde = Color(0xFF3DDC84); val rojo = Color(0xFFFF4D6D); val gris = Color(0xFF6A6A75)
             fun pasoBonito(x: Double): Double = listOf(0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0).firstOrNull { it >= x } ?: (Math.ceil(x / 10) * 10)
@@ -1123,49 +1136,75 @@ fun GraficasDiferencia(a: CurvaEspectro, b: CurvaEspectro) {
                 }
             }
 
-            // 2) Lo que solo existe en la desdoblada (por encima del límite de la original)
-            val fs2 = b.f.indices.filter { b.f[it] > lim * 1.001 }
-            if (fs2.size >= 2) {
-                val rel = fs2.map { b.db[it] - musica }
-                val top = (rel.max() / 5).let { Math.ceil(it) * 5 } + 5
-                val bot = (rel.min() / 5).let { Math.floor(it) * 5 } - 5
+            // 2) Por encima del límite de la original: lo que agrega LO ESCONDIDO del MQA = desdoblada con el decodificador
+            //    menos la misma canción desdoblada sin lo escondido (solo el renderizador MQA). Lo igual no se dibuja.
+            val f2 = ArrayList<Double>(); val d2 = ArrayList<Double>()
+            if (base != null) for (i in b.f.indices) {
+                if (b.f[i] <= lim * 1.001) continue
+                val j = base.f.indices.firstOrNull { kotlin.math.abs(base.f[it] - b.f[i]) < 0.5 } ?: continue
+                f2 += b.f[i]; d2 += b.db[i] - base.db[j]
+            }
+            val max2 = d2.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0
+            val umbral2 = maxOf(0.5, max2 * 0.03)
+            val ini2 = d2.indices.firstOrNull { kotlin.math.abs(d2[it]) >= umbral2 }
+            val fin2 = d2.indices.lastOrNull { kotlin.math.abs(d2[it]) >= umbral2 }
+            val fTope = b.sr / 2.0
+            val limTxt = "${"%.2f".format(lim / 1000)} kHz"
+            if (fTope > lim * 1.01) {
                 Spacer(Modifier.height(10.dp))
-                Text("2) Solo en la desdoblada: de ${"%.2f".format(lim / 1000)} a ${"%.1f".format(b.sr / 2000.0)} kHz (dB respecto a la música)",
-                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Canvas(Modifier.fillMaxWidth().height(170.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
-                    val w = size.width; val h = size.height
-                    val f0 = lim; val f1 = b.sr / 2.0
-                    fun x(f: Double) = (kotlin.math.ln(f / f0) / kotlin.math.ln(f1 / f0) * w).toFloat()
-                    fun y(d: Double) = ((top - d.coerceIn(bot, top)) / (top - bot) * h).toFloat()
-                    for (f in doubleArrayOf(30000.0, 50000.0, 100000.0)) if (f in f0..f1) {
-                        drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
-                        drawContext.canvas.nativeCanvas.drawText("${(f / 1000).toInt()}k", x(f) + 4, h - 6, etiqueta)
+                if (base != null && ini2 != null && fin2 != null && f2.size >= 2) {
+                    val fA = maxOf(lim, f2[ini2] / 1.25); val fB = minOf(fTope, f2[fin2] * 1.25)
+                    val esc2 = pasoBonito(maxOf(1.0, max2 * 1.15))
+                    Text("2) Lo que agrega lo escondido del MQA: de ${if (fA <= lim * 1.0001) limTxt else fmtF(fA)} a ${fmtF(fB)} " +
+                        "(zoom ±${"%.0f".format(esc2)} dB)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Desdoblada con lo escondido menos desdoblada sin lo escondido (solo el renderizador MQA). " +
+                        "Verde: lo escondido agrega; rojo: quita. Fuera de ese rango las dos son iguales: no se dibuja.",
+                        color = TextoSuave, fontSize = 12.sp)
+                    Canvas(Modifier.fillMaxWidth().height(200.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
+                        val w = size.width; val h = size.height
+                        fun x(f: Double) = (kotlin.math.ln(f / fA) / kotlin.math.ln(fB / fA) * w).toFloat()
+                        fun y(d: Double) = ((esc2 - d.coerceIn(-esc2, esc2)) / (2 * esc2) * h).toFloat()
+                        for (f in doubleArrayOf(24000.0, 30000.0, 40000.0, 50000.0, 70000.0, 100000.0, 150000.0)) if (f > fA * 1.03 && f < fB * 0.97) {
+                            drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x(f), 0f), androidx.compose.ui.geometry.Offset(x(f), h), 1.5f)
+                            drawContext.canvas.nativeCanvas.drawText("${(f / 1000).toInt()}k", x(f) + 4, h - 6, etiqueta)
+                        }
+                        for (v in doubleArrayOf(-esc2, -esc2 / 2, esc2 / 2, esc2)) {
+                            drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(w, y(v)), 1f)
+                            drawContext.canvas.nativeCanvas.drawText("${if (v > 0) "+" else ""}${"%.1f".format(v)} dB", 6f, y(v) + (if (v > 0) 26f else -6f), etiqueta)
+                        }
+                        drawLine(Color(0xFF8A8A95), androidx.compose.ui.geometry.Offset(0f, y(0.0)), androidx.compose.ui.geometry.Offset(w, y(0.0)), 2f)
+                        drawContext.canvas.nativeCanvas.drawText("0 dB = sin lo escondido", w - 300f, y(0.0) - 8, etiqueta)
+                        for (i in 0 until f2.size - 1) {
+                            if (f2[i + 1] < fA || f2[i] > fB) continue
+                            val x0 = x(maxOf(f2[i], fA)); val x1 = x(minOf(f2[i + 1], fB))
+                            val m = (d2[i] + d2[i + 1]) / 2
+                            val col = if (kotlin.math.abs(m) < esc2 * 0.05) gris else if (m > 0) verde else rojo
+                            val p = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(x0, y(0.0)); lineTo(x0, y(d2[i])); lineTo(x1, y(d2[i + 1])); lineTo(x1, y(0.0)); close()
+                            }
+                            drawPath(p, col.copy(alpha = 0.35f))
+                            drawLine(col, androidx.compose.ui.geometry.Offset(x0, y(d2[i])), androidx.compose.ui.geometry.Offset(x1, y(d2[i + 1])), 4f)
+                        }
                     }
-                    val pasoY = pasoBonito((top - bot) / 4)
-                    var v = Math.ceil(bot / pasoY) * pasoY
-                    while (v <= top) {
-                        drawLine(Color(0xFF22222A), androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(w, y(v)), 1f)
-                        drawContext.canvas.nativeCanvas.drawText("${v.toInt()} dB", 6f, y(v) - 4, etiqueta)
-                        v += pasoY
-                    }
-                    val p = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(x(b.f[fs2[0]]), h)
-                        for ((k, i) in fs2.withIndex()) lineTo(x(b.f[i]), y(rel[k]))
-                        lineTo(x(b.f[fs2.last()]), h); close()
-                    }
-                    drawPath(p, colB.copy(alpha = 0.35f))
-                    val q = androidx.compose.ui.graphics.Path()
-                    for ((k, i) in fs2.withIndex()) { if (k == 0) q.moveTo(x(b.f[i]), y(rel[k])) else q.lineTo(x(b.f[i]), y(rel[k])) }
-                    drawPath(q, colB, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
+                } else if (base != null) {
+                    Text("2) Por encima de $limTxt lo escondido del MQA no agrega nada: la desdoblada es igual que sin lo escondido " +
+                        "(lo que hay ahí lo pone el filtro del renderizador MQA). No se dibuja.", color = TextoSuave, fontSize = 12.sp)
+                } else if (datos.esconde == false) {
+                    Text("2) Este MQA no esconde nada por encima de $limTxt (su máster no tiene más kHz que el archivo): " +
+                        "lo que hay ahí lo pone el filtro del renderizador MQA, igual que sin MQA. No se dibuja.", color = TextoSuave, fontSize = 12.sp)
+                } else {
+                    Text("2) Para ver lo que agrega lo escondido por encima de $limTxt, desdobla otra vez esta canción con esta versión.",
+                        color = TextoSuave, fontSize = 12.sp)
                 }
             }
             // Resumen con números
             val masDif = dd.indices.maxByOrNull { kotlin.math.abs(dd[it]) }
             val iguales = dd.count { kotlin.math.abs(it) < 0.1 }
+            val k2 = if (ini2 != null) d2.indices.maxByOrNull { kotlin.math.abs(d2[it]) } else null
             val texto = buildString {
                 append("$iguales de ${dd.size} bandas quedan iguales (menos de 0,1 dB). ")
-                if (masDif != null) append("La mayor diferencia es ${"%+.1f".format(dd[masDif])} dB en ${if (fd[masDif] >= 1000) "%.1f kHz".format(fd[masDif] / 1000) else "%.0f Hz".format(fd[masDif])}. ")
-                if (fs2.isNotEmpty()) append("Por encima de ${"%.2f".format(lim / 1000)} kHz la desdoblada agrega contenido que llega hasta ${"%.0f".format(fs2.maxOf { b.db[it] } - musica)} dB respecto a la música (filtro del renderizador MQA).")
+                if (masDif != null) append("La mayor diferencia es ${"%+.1f".format(dd[masDif])} dB en ${fmtF(fd[masDif])}. ")
+                if (k2 != null) append("Por encima de $limTxt, lo escondido cambia hasta ${"%+.1f".format(d2[k2])} dB en ${fmtF(f2[k2])}.")
             }
             Text(texto, color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
@@ -1173,12 +1212,18 @@ fun GraficasDiferencia(a: CurvaEspectro, b: CurvaEspectro) {
 
 @Composable
 private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
-    var abierta by remember(l.resultados.size) { mutableStateOf(l.resultados.size - 1) }
+    var abierta by remember(l.resultados.size) { mutableStateOf(l.resultados.indexOfLast { it.ok }) }
+    var verSaltadas by remember { mutableStateOf(false) }
+    val saltadas = l.resultados.filter { it.saltada }
+    val agrupar = saltadas.size > 3
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (l.terminado) "MQA desdobladas" else "Desdoblando MQA ${l.hecho + 1} de ${l.total}",
-                    fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                Text(
+                    if (!l.terminado) "Desdoblando MQA ${l.hecho + 1} de ${l.total}"
+                    else if (l.resultados.any { it.ok }) "MQA desdobladas" else "MQA revisadas",
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f),
+                )
                 if (l.terminado) TextButton(onClick = { Motor.olvidarLoteMqa() }) { Text("Cerrar", color = TextoSuave) }
                 else TextButton(onClick = { Motor.cancelarLoteMqa() }) { Text("Cancelar", color = Color(0xFFFF4D6D)) }
             }
@@ -1187,15 +1232,42 @@ private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
                 LinearProgressIndicator(progress = { (l.hecho + l.progreso) / l.total }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Turquesa)
             }
             for ((i, r) in l.resultados.withIndex()) {
+                if (r.saltada && agrupar) continue
                 Spacer(Modifier.height(8.dp))
-                Text((if (r.ok) "✅ " else "⚠️ ") + r.titulo, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { abierta = if (abierta == i) -1 else i })
+                Text((if (r.ok) "✅ " else if (r.saltada) "⏭️ " else "⚠️ ") + r.titulo, color = Color.White, fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { abierta = if (abierta == i) -1 else i })
                 Text(r.texto, color = TextoSuave, fontSize = 12.sp)
+                if (r.saltada) BotonDesdoblarIgual(r, l.terminado)
                 if (r.ok && abierta == i) {
                     val d = remember(r.espectros) { r.espectros?.let { leerEspectros(it) } }
-                    if (d != null) GraficasDiferencia(d.first, d.second)
+                    if (d != null) GraficasDiferencia(d)
                 } else if (r.ok) Text("Toca el nombre para ver lo que cambia", color = Turquesa, fontSize = 12.sp)
             }
+            if (agrupar) {
+                Spacer(Modifier.height(8.dp))
+                Text("⏭️ ${saltadas.size} saltadas: no esconden calidad (su máster no tiene más kHz que el archivo)",
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { verSaltadas = !verSaltadas })
+                Text(if (verSaltadas) "Toca para ocultarlas" else "Toca para verlas", color = Turquesa, fontSize = 12.sp)
+                if (verSaltadas) {
+                    for (r in saltadas.take(100)) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(r.titulo, color = Color.White, fontSize = 13.sp)
+                        Text(r.texto, color = TextoSuave, fontSize = 12.sp)
+                        BotonDesdoblarIgual(r, l.terminado)
+                    }
+                    if (saltadas.size > 100) Text("… y ${saltadas.size - 100} más", color = TextoSuave, fontSize = 12.sp)
+                }
+            }
         }
+    }
+}
+
+/** "Desdoblar igual": un MQA que no esconde calidad pero que se quiere desdoblado de todas formas. */
+@Composable
+private fun BotonDesdoblarIgual(r: Motor.ResMqa, terminado: Boolean) {
+    val u = r.uri ?: return
+    if (terminado) TextButton(onClick = { Motor.desdoblarArchivos(listOf(u), forzar = true) }, contentPadding = PaddingValues(0.dp)) {
+        Text("Desdoblar igual", color = Turquesa, fontSize = 13.sp)
     }
 }

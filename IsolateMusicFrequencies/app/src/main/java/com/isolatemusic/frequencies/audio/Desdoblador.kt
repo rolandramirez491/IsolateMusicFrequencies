@@ -64,7 +64,7 @@ object Desdoblador {
     ): Resultado {
         val info = Mqa.detectar(Origenes.abrir(ctx, uri)) ?: error("No tiene MQA")
         val tmp = File(ctx.cacheDir, "mqa").also { it.deleteRecursively(); it.mkdirs() }
-        var ad = 0L; var dec = 0L; var r2 = 0L; var r4 = 0L
+        var ad = 0L; var dec = 0L; var r2 = 0L; var r4 = 0L; var r2b = 0L; var r4b = 0L
         try {
             val ins = Origenes.abrir(ctx, uri)
             val lector = LectorFlac(ins.buffered(1 shl 20))
@@ -86,6 +86,12 @@ object Desdoblador {
             Log.i(TAG, "MQA plegado=${info.plegado}, original ${info.frecuenciaOriginal} Hz, filtro ${info.filtroRender}")
             val filtro = info.filtroRender and 15
             r2 = MqaNativo.renderCrear(2, filtro); r4 = MqaNativo.renderCrear(4, filtro)
+            // Con contenido plegado: la misma canción desdoblada SIN lo escondido (solo el renderizador MQA ×2 y ×4, con el
+            // mismo filtro), para la gráfica "lo que agrega lo escondido" = con lo escondido menos sin lo escondido.
+            // Sin contenido plegado el decodificador pasa 1:1, así que la salida ya ES la versión sin lo escondido.
+            val espBase = if (ad != 0L) Espectro(srSal, 65536, total * 8) else null
+            if (espBase != null) { r2b = MqaNativo.renderCrear(2, filtro); r4b = MqaNativo.renderCrear(4, filtro) }
+            var base24 = IntArray(0); var base2 = IntArray(0); var base8 = IntArray(0); var fb = FloatArray(0)
 
             val cap = 1 shl 15
             val sacado = IntArray(cap * 2)
@@ -151,6 +157,14 @@ object Desdoblador {
                     fo[2 * i] = a / 8388608f; fo[2 * i + 1] = b / 8388608f
                 }
                 espOrig.agregar(fo, n)
+                if (espBase != null) {
+                    if (base24.size < n * 2) { base24 = IntArray(n * 2); base2 = IntArray(n * 4); base8 = IntArray(n * 16); fb = FloatArray(n * 16) }
+                    for (i in 0 until n) { base24[2 * i] = l[i] shl sube; base24[2 * i + 1] = r[i] shl sube }
+                    val m2 = MqaNativo.renderCorrer(r2b, base24, n, base2)
+                    val m8 = MqaNativo.renderCorrer(r4b, base2, m2, base8)
+                    for (i in 0 until m8 * 2) fb[i] = base8[i].coerceIn(-8388608, 8388607) / 8388608f
+                    espBase.agregar(fb, m8)
+                }
                 if (ad != 0L) require(MqaNativo.adaptadorEmpujar(ad, palabras, n) == 0) { "El decodificador MQA falló" }
                 else {
                     var dado = 0
@@ -179,6 +193,10 @@ object Desdoblador {
             espectros.parentFile?.mkdirs()
             espectros.writeText(JSONObject()
                 .put("original", espOrig.json(nombreOrig)).put("guardada", espSal.json(nombreSal))
+                .apply {
+                    put("base", (espBase ?: espSal).json("Sin lo escondido (solo el renderizador MQA)"))
+                    put("esconde", info.escondeCalidad(sr))
+                }
                 .put("mqa", info.frecuenciaOriginal).put("decodifico", decodifico).put("filtro", filtro)
                 .put("fecha", System.currentTimeMillis()).toString())
             val ruta = Exportador.publicar(ctx, "$titulo (MQA ${Origen.khz(srSal)} kHz)", "flac", "audio/flac", salida)
@@ -189,6 +207,8 @@ object Desdoblador {
             if (dec != 0L) MqaNativo.decLiberar(dec)
             if (r2 != 0L) MqaNativo.renderLiberar(r2)
             if (r4 != 0L) MqaNativo.renderLiberar(r4)
+            if (r2b != 0L) MqaNativo.renderLiberar(r2b)
+            if (r4b != 0L) MqaNativo.renderLiberar(r4b)
             tmp.deleteRecursively()
         }
     }

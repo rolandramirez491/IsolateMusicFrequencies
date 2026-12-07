@@ -142,7 +142,15 @@ class Sobremuestreo(val factor: Int, private val porFase: Int = 64) {
 
 /** Lo que dice el MQA de sí mismo (paquete de sincronía del canal de control, ver herramientas/detectar_mqa.py). */
 /** [plegado]: el flujo trae los parámetros del contenido plegado (ítem 1 o 2): el primer desdoble reconstruye algo. */
-class InfoMqa(val frecuenciaOriginal: Int, val portadora: Int, val nivelAutenticacion: Int, val filtroRender: Int = 0, val plegado: Boolean = false)
+class InfoMqa(val frecuenciaOriginal: Int, val portadora: Int, val nivelAutenticacion: Int, val filtroRender: Int = 0, val plegado: Boolean = false) {
+    /** El máster tiene más kHz que el archivo: el MQA esconde calidad (solo esas vale la pena desdoblar). */
+    fun escondeCalidad(srArchivo: Int) = frecuenciaOriginal > srArchivo
+
+    /** Por qué no vale la pena desdoblarlo. */
+    fun textoSinCalidad(srArchivo: Int): String =
+        if (frecuenciaOriginal <= 0) "No dice de cuántos kHz es su máster: no se sabe si esconde algo."
+        else "No esconde calidad: su máster es de ${Origen.khz(frecuenciaOriginal)} kHz y el archivo ya es de ${Origen.khz(srArchivo)} kHz."
+}
 
 object Mqa {
     private const val MAGIA = 0x11319207d5L          // tipo 5 + palabra mágica de 36 bits, leída bit 0 primero

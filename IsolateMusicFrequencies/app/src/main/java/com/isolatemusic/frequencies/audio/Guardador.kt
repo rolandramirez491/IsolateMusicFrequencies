@@ -31,6 +31,8 @@ data class Origen(
     val mqaOriginal: Int = 0,
 ) {
     val esMqa: Boolean get() = mqaOriginal > 0
+    /** El máster MQA tiene más kHz que el archivo: esconde calidad (solo esas vale la pena desdoblar). */
+    val escondeCalidad: Boolean get() = esMqa && mqaOriginal > sr
     /** MQA: se guarda como lo entrega un DAC MQA, 24 bits a 8× (352,8 kHz desde 44,1; 384 kHz desde 48). */
     val srGuardado: Int get() = if (esMqa && sr <= 48000) sr * 8 else sr
 

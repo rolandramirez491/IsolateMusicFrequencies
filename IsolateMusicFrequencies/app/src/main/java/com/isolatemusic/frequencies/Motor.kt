@@ -722,7 +722,11 @@ object Motor {
     // Desdoblar MQA sin separar (una o varias canciones)
     // ------------------------------------------------------------------
 
-    data class ResMqa(val titulo: String, val texto: String, val ok: Boolean, val espectros: File?)
+    data class ResMqa(
+        val titulo: String, val texto: String, val ok: Boolean, val espectros: File?,
+        /** No se desdobló porque no esconde calidad ([uri] sirve para "Desdoblar igual"). */
+        val saltada: Boolean = false, val uri: Uri? = null,
+    )
     data class LoteMqa(
         val total: Int, val hecho: Int, val actual: String, val progreso: Float,
         val resultados: List<ResMqa>, val terminado: Boolean,
@@ -738,7 +742,8 @@ object Motor {
     /** Carpeta de los espectros de las canciones desdobladas sin separar. */
     fun carpetaEspectrosMqa(): File = File(app.getExternalFilesDir(null) ?: app.filesDir, "mqa_espectros").also { it.mkdirs() }
 
-    fun desdoblarArchivos(uris: List<Uri>) {
+    /** Solo desdobla los MQA que esconden calidad (máster de más kHz que el archivo); [forzar] = "Desdoblar igual". */
+    fun desdoblarArchivos(uris: List<Uri>, forzar: Boolean = false) {
         if (uris.isEmpty() || _loteMqa.value?.terminado == false) return
         cancelarLote = false
         val res = ArrayList<ResMqa>()
@@ -751,10 +756,19 @@ object Motor {
                 _loteMqa.value = LoteMqa(uris.size, i, titulo, 0f, res.toList(), false)
                 val t0 = System.currentTimeMillis()
                 try {
-                    // ¿cabe? (el FLAC se arma en la memoria interna y luego se copia a Música)
-                    val cuadros = try {
-                        com.isolatemusic.frequencies.audio.LectorFlac.leerInfo(com.isolatemusic.frequencies.audio.Origenes.abrir(app, uri)).totalMuestras
+                    val inf = try {
+                        com.isolatemusic.frequencies.audio.LectorFlac.leerInfo(com.isolatemusic.frequencies.audio.Origenes.abrir(app, uri))
                     } catch (_: Exception) { throw IllegalStateException("No es un FLAC") }
+                    // ¿esconde calidad? Si el máster no tiene más kHz que el archivo no hay nada que desdoblar: se salta
+                    val mqa = com.isolatemusic.frequencies.audio.Mqa.detectar(com.isolatemusic.frequencies.audio.Origenes.abrir(app, uri))
+                        ?: throw IllegalStateException("No tiene MQA")
+                    if (!forzar && !mqa.escondeCalidad(inf.sr)) {
+                        Log.i(TAG, "MQA $titulo saltada: máster ${mqa.frecuenciaOriginal} Hz, archivo ${inf.sr} Hz")
+                        res += ResMqa(titulo, mqa.textoSinCalidad(inf.sr) + " No se desdobló.", false, null, saltada = true, uri = uri)
+                        continue
+                    }
+                    // ¿cabe? (el FLAC se arma en la memoria interna y luego se copia a Música)
+                    val cuadros = inf.totalMuestras
                     val necesita = 2 * com.isolatemusic.frequencies.audio.Desdoblador.tamanoEstimado(cuadros) + (300L shl 20)
                     val libre = android.os.StatFs(app.cacheDir.path).availableBytes
                     require(libre >= necesita) { "No hay espacio: necesita ${necesita shr 20} MB y hay ${libre shr 20} MB libres" }
@@ -772,14 +786,25 @@ object Motor {
                 }
             }
             _loteMqa.value = LoteMqa(uris.size, res.size, "", 1f, res.toList(), true)
-            avisar(if (cancelarLote) "Desdoble MQA cancelado (${res.count { it.ok }} listas)"
-                else "MQA: ${res.count { it.ok }} de ${uris.size} desdobladas en Música/IsolateMusicFrequencies")
+            val listas = res.count { it.ok }; val saltadas = res.count { it.saltada }; val errores = res.size - listas - saltadas
+            avisar(if (cancelarLote) "Desdoble MQA cancelado ($listas listas)" else buildString {
+                append("MQA: $listas desdoblada${if (listas == 1) "" else "s"}")
+                if (saltadas > 0) append(", $saltadas saltada${if (saltadas == 1) " (no esconde" else "s (no esconden"} calidad)")
+                if (errores > 0) append(", $errores con error")
+                if (listas > 0) append(" · en Música/IsolateMusicFrequencies")
+            })
         }
     }
 
     /** "Desdoblar MQA": como un reproductor MQA, a FLAC 24 bits / 352,8 kHz (sin MSEB). */
-    fun desdoblarMqa() {
+    fun desdoblarMqa(forzar: Boolean = false) {
         val r = _reproductor.value ?: return
+        val o = r.cancion.origen
+        if (!forzar && o != null && o.esMqa && !o.escondeCalidad) {
+            avisar("No esconde calidad: su máster es de ${com.isolatemusic.frequencies.audio.Origen.khz(o.mqaOriginal)} kHz y el archivo ya es de " +
+                "${com.isolatemusic.frequencies.audio.Origen.khz(o.sr)} kHz. Toca \"Desdoblar igual\" si la quieres de todas formas.")
+            return
+        }
         if (_exportando.value != null) return
         _exportando.value = 0f
         alcance.launch(Dispatchers.IO) {
