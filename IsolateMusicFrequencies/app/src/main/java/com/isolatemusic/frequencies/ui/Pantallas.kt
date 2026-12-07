@@ -559,10 +559,10 @@ fun PantallaMezclador(id: String) {
         } else {
             // Guardar lo que estoy escuchando: elegir formato y luego dónde
             var elegirFormato by remember { mutableStateOf(false) }
-            val guardarWav = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { d ->
+            val guardarWav = rememberLauncherForActivityResult(CrearEnDescargas("audio/wav")) { d ->
                 if (d != null) Motor.exportarMezclaA(d, "wav")
             }
-            val guardarFlac = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { d ->
+            val guardarFlac = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { d ->
                 if (d != null) Motor.exportarMezclaA(d, "flac")
             }
             Button(
@@ -603,7 +603,7 @@ fun PantallaMezclador(id: String) {
             Button(
                 onClick = { Motor.guardarConMseb() }, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
-            ) { Text("💾 Guardar canción con MSEB", fontWeight = FontWeight.Bold) }
+            ) { Text(if (mezcla.msebOn) "💾 Guardar canción con MSEB" else "💾 Guardar canción (MSEB apagado)", fontWeight = FontWeight.Bold) }
             val formato = Motor.reproductor.collectAsState().value?.cancion?.origen?.texto
             Text(
                 (if (formato != null) "Mismo formato del original: $formato. " else "En el formato del archivo original (FLAC, M4A…). ") +
@@ -1057,7 +1057,7 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                 r.takeIf { Motor.uriDe(it) != null }
             }
     }
-    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+    val elegirDestino = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { dest ->
         if (dest != null && rutaDesdoblada != null) Motor.descargar(rutaDesdoblada, dest)
     }
     val colA = Amarillo
@@ -1110,7 +1110,7 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                 }
                 val ua = remember(o.uri) { Uri.parse(o.uri) }
                 val ub = remember(rutaDesdoblada) { Motor.uriDe(rutaDesdoblada) }
-                if (ub != null) PruebaCiegas(ua, ub)
+                if (ub != null) PruebaCiegas(ua, ub, c)
                 else Text("No encuentro la desdoblada en Música (¿la borraste?). Desdóblala otra vez.", color = TextoSuave, fontSize = 12.sp)
             }
         }
@@ -1152,6 +1152,11 @@ fun GraficasDiferencia(datos: DatosEspectros) {
             Text("1) Diferencia de ${fmtF(fIni)} a ${"%.2f".format(lim / 1000)} kHz (zoom ±${if (esc < 1) "%.2f".format(esc) else "%.0f".format(esc)} dB)",
                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (fIni > 20.0) Text("De 20 Hz a ${fmtF(fIni)} las dos son iguales: no se dibuja.", color = TextoSuave, fontSize = 12.sp)
+            LeyendaColores(
+                "la desdoblada (con MQA) tiene MÁS sonido que la original en esas frecuencias",
+                "la desdoblada tiene MENOS sonido (el filtro del MQA le baja esos agudos)",
+                "casi igual; la línea de 0 dB = las dos suenan igual",
+            )
             Canvas(Modifier.fillMaxWidth().height(200.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
                 val w = size.width; val h = size.height
                 fun x(f: Double) = (kotlin.math.ln(f / fIni) / kotlin.math.ln(lim / fIni) * w).toFloat()
@@ -1204,8 +1209,13 @@ fun GraficasDiferencia(datos: DatosEspectros) {
                     Text("2) Lo que agrega lo escondido del MQA: de ${if (fA <= lim * 1.0001) limTxt else fmtF(fA)} a ${fmtF(fB)} " +
                         "(zoom ±${"%.0f".format(esc2)} dB)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Desdoblada con lo escondido menos desdoblada sin lo escondido (solo el renderizador MQA). " +
-                        "Verde: lo escondido agrega; rojo: quita. Fuera de ese rango las dos son iguales: no se dibuja.",
+                        "Fuera de ese rango las dos son iguales: no se dibuja.",
                         color = TextoSuave, fontSize = 12.sp)
+                    LeyendaColores(
+                        "lo escondido del MQA AGREGA sonido en esas frecuencias (información del máster)",
+                        "lo escondido QUITA sonido ahí (corrige lo que el renderizador pone de más)",
+                        "casi igual; 0 dB = igual que sin lo escondido",
+                    )
                     Canvas(Modifier.fillMaxWidth().height(200.dp).padding(top = 4.dp).background(Color(0xFF15151A))) {
                         val w = size.width; val h = size.height
                         fun x(f: Double) = (kotlin.math.ln(f / fA) / kotlin.math.ln(fB / fA) * w).toFloat()
@@ -1263,7 +1273,7 @@ private fun TarjetaLoteMqa(l: Motor.LoteMqa) {
     val saltadas = l.resultados.filter { it.saltada }
     val agrupar = saltadas.size > 3
     var porDescargar by remember { mutableStateOf<String?>(null) }
-    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+    val elegirDestino = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { dest ->
         val rt = porDescargar
         if (dest != null && rt != null) Motor.descargar(rt, dest)
     }
@@ -1334,85 +1344,189 @@ private fun BotonDesdoblarIgual(r: Motor.ResMqa, terminado: Boolean) {
 
 /** "Prueba a ciegas" (ABX): A = original, B = desdoblada, X = una de las dos al azar; 10 rondas. */
 @Composable
-private fun PruebaCiegas(a: Uri, b: Uri) {
+private fun PruebaCiegas(a: Uri, b: Uri, cancion: Cancion? = null) {
     var abierta by remember { mutableStateOf(false) }
     TextButton(onClick = { abierta = !abierta }, contentPadding = PaddingValues(0.dp)) {
-        Text(if (abierta) "🎧 Cerrar la prueba a ciegas" else "🎧 Prueba a ciegas: original vs desdoblada", color = Turquesa, fontSize = 13.sp)
+        Text(if (abierta) "🎧 Cerrar la prueba a ciegas" else "🎧 Prueba a ciegas: ¿notas la diferencia?", color = Turquesa, fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold)
     }
-    if (abierta) PanelPruebaCiegas(a, b)
+    if (abierta) PanelPruebaCiegas(a, b, cancion)
 }
 
+private const val SEG_ABX = 15.0
+
 @Composable
-private fun PanelPruebaCiegas(a: Uri, b: Uri) {
+private fun PanelPruebaCiegas(a: Uri, b: Uri, cancion: Cancion?) {
+    // Partes: -1 = la canción entera (archivos de verdad); si está separada, cada instrumento por su lado
+    val partes = buildList {
+        add(-1 to "Todo")
+        if (cancion != null) { add(Pistas.BATERIA to "Batería"); add(Pistas.VOZ to "Voz"); add(Pistas.BAJO to "Bajo (control)") }
+    }
+    var parte by remember(a, b) { mutableStateOf(-1) }
     val duracion = remember(a) { com.isolatemusic.frequencies.audio.PreparadorAbx.duracion(Motor.app, a) }
     var inicio by remember(a, b) { mutableStateOf(maxOf(0.0, duracion / 3)) }
     var trozo by remember(a, b) { mutableStateOf<com.isolatemusic.frequencies.audio.TrozoAbx?>(null) }
     var error by remember(a, b) { mutableStateOf<String?>(null) }
-    LaunchedEffect(a, b, inicio) {
+    LaunchedEffect(a, b, inicio, parte) {
         trozo = null; error = null
         try {
             trozo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                com.isolatemusic.frequencies.audio.PreparadorAbx.preparar(Motor.app, a, b, inicio)
+                if (parte < 0 || cancion == null) com.isolatemusic.frequencies.audio.PreparadorAbx.preparar(Motor.app, a, b, inicio, SEG_ABX)
+                else com.isolatemusic.frequencies.audio.PreparadorAbx.prepararPista(Motor.app, cancion, parte, a, inicio, SEG_ABX)
             }
         } catch (e: Throwable) { error = e.message ?: e.toString() }
     }
     val rep = remember(trozo) { trozo?.let { com.isolatemusic.frequencies.audio.ReproductorAbx(it) } }
     androidx.compose.runtime.DisposableEffect(rep) { onDispose { rep?.liberar() } }
-    var ronda by remember { mutableStateOf(1) }
-    var aciertos by remember { mutableStateOf(0) }
-    var xEsB by remember { mutableStateOf(kotlin.random.Random.nextBoolean()) }
+    var ronda by remember(parte) { mutableStateOf(1) }
+    var aciertos by remember(parte) { mutableStateOf(0) }
+    var desdobladaEsA by remember { mutableStateOf(kotlin.random.Random.nextBoolean()) }
     var sonando by remember { mutableStateOf("") }
-    var ultimo by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().background(Color(0xFF15151A)).padding(10.dp)) {
-        Text("A = original · B = desdoblada · X = una de las dos, al azar. Escucha y di cuál es X. Al cambiar sigues en el " +
-            "mismo punto (trozo de 40 s en bucle). Las dos van al mismo volumen y a la misma frecuencia (88,2 o 96 kHz), " +
-            "así solo cambia lo que el MQA cambió. Usa audífonos.", color = TextoSuave, fontSize = 12.sp)
+    var avance by remember { mutableStateOf(0f) }
+    var ultimo by remember(parte) { mutableStateOf("") }
+    val tabla = remember(a, b) { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    LaunchedEffect(rep) {
+        while (rep != null) {
+            avance = rep.posicion.toFloat() / maxOf(1, trozo?.frames ?: 1)
+            if (rep.fuente < 0 && sonando.isNotEmpty()) sonando = ""
+            kotlinx.coroutines.delay(100)
+        }
+    }
+    var realce by remember(a, b) { mutableStateOf(1f) }
+    val tocadas = remember(a, b) { androidx.compose.runtime.mutableStateListOf<Int>() }
+    LaunchedEffect(rep, realce) { rep?.realce = realce }
+    val nombreParte = partes.first { it.first == parte }.second + if (realce > 1f) " ×${realce.toInt()}" else ""
+    Column(Modifier.fillMaxWidth().background(Color(0xFF15151A)).padding(12.dp)) {
+        Text("Cómo se hace", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("1. Escucha A y escucha B: son los mismos 15 segundos. Una es sin MQA y la otra con MQA, pero no te digo cuál.",
+            color = TextoSuave, fontSize = 13.sp)
+        Text("2. Averigua cuál es la desdoblada (con MQA) y tócala abajo. Son 10 rondas; en cada una se vuelven a sortear.",
+            color = TextoSuave, fontSize = 13.sp)
+        Text("Cada vez que tocas A o B empieza desde el principio del tramo. Mejor con audífonos.", color = TextoSuave, fontSize = 12.sp)
+        if (partes.size > 1) {
+            Text("¿Qué escuchar?", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            // Los que aún no has tocado titilan
+            // temporizador propio: funciona aunque el teléfono tenga las animaciones apagadas
+            var fase by remember { mutableStateOf(false) }
+            LaunchedEffect(tocadas.size < partes.size) { while (tocadas.size < partes.size) { kotlinx.coroutines.delay(550); fase = !fase } }
+            val brillo = if (fase) 0.85f else 0.1f
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                for ((id, nombre) in partes) {
+                    val sel = id == parte
+                    val pendiente = id !in tocadas
+                    OutlinedButton(onClick = { rep?.fuente = -1; sonando = ""; parte = id; if (id !in tocadas) tocadas.add(id) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                        border = androidx.compose.foundation.BorderStroke(if (pendiente) 2.dp else 1.dp,
+                            if (pendiente) Amarillo.copy(alpha = 0.4f + brillo * 0.6f) else if (sel) Turquesa else Color(0xFF3A3A44)),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = when {
+                            sel -> Turquesa.copy(alpha = 0.18f)
+                            pendiente -> Amarillo.copy(alpha = brillo * 0.35f)
+                            else -> Color.Transparent
+                        })) {
+                        Text(nombre, color = if (sel) Turquesa else if (pendiente) Color.White else TextoSuave, fontSize = 11.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            if (tocadas.size < partes.size) Text("Los que titilan aún no los has probado.", color = Amarillo, fontSize = 11.sp)
+            Text(when (parte) {
+                Pistas.BATERIA -> "Batería sola: los platillos tienen muchos agudos; ahí es donde más actúa el MQA."
+                Pistas.VOZ -> "Voz sola: fíjate en las \"s\" y en el aire de la voz."
+                Pistas.BAJO -> "Bajo solo: el MQA no toca los graves. Aquí lo normal es acertar como al azar (unas 5 de 10)."
+                else -> "La canción entera: el MQA original contra la desdoblada de verdad (con lo escondido)."
+            }, color = TextoSuave, fontSize = 12.sp)
+            if (parte >= 0) Text("Con MQA = la misma pista pasada por el renderizador MQA real con el filtro del estudio. " +
+                "Lo escondido por encima de 24 kHz no se puede repartir por instrumento: solo está en \"Todo\".",
+                color = TextoSuave, fontSize = 11.sp)
+        }
+        // Realzar la diferencia (para aprender a oírla)
+        Text("Realzar la diferencia: ${if (realce <= 1f) "×1 (la de verdad)" else "×${realce.toInt()} (exagerada)"}",
+            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+            for (k in listOf(1f, 2f, 4f, 8f)) {
+                val sel = realce == k
+                OutlinedButton(onClick = { realce = k; ronda = 1; aciertos = 0; ultimo = "" }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (sel) Color(0xFFFF4D6D).copy(alpha = 0.18f) else Color.Transparent)) {
+                    Text("×${k.toInt()}", color = if (sel) Color(0xFFFF4D6D) else TextoSuave, fontSize = 13.sp)
+                }
+            }
+        }
+        Text(if (realce <= 1f) "×1 es el MQA tal cual. Sube el realce para exagerar lo que cambia el MQA y aprender a oírlo; " +
+                "después vuelve a ×1 y repite la prueba."
+            else "La versión con MQA lleva su diferencia multiplicada por ${realce.toInt()}: ya no es la de verdad, sirve para entrenar el oído.",
+            color = TextoSuave, fontSize = 12.sp)
         val tz = trozo
         if (error != null) { Text("No se pudo preparar la prueba: $error", color = Color(0xFFFF4D6D), fontSize = 12.sp); return@Column }
         if (tz == null || rep == null) {
-            Text("Preparando el trozo desde ${minSeg(inicio)}…", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Preparando 15 segundos de \"$nombreParte\" desde ${minSeg(inicio)}…", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp), color = Turquesa)
             return@Column
         }
         fun parar() { rep.fuente = -1; sonando = "" }
         fun tocar(cual: String) {
             if (sonando == cual) { parar(); return }
-            rep.fuente = when (cual) { "A" -> 0; "B" -> 1; else -> if (xEsB) 1 else 0 }
+            rep.reiniciar()   // cada A o B empieza desde el inicio del tramo
+            rep.fuente = when (cual) { "A" -> if (desdobladaEsA) 1 else 0; "B" -> if (desdobladaEsA) 0 else 1; else -> 2 }
             sonando = cual
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            Text("Trozo: ${minSeg(tz.inicioSeg)} a ${minSeg(tz.inicioSeg + tz.frames.toDouble() / tz.sr)}", color = TextoSuave,
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tramo: ${minSeg(tz.inicioSeg)} a ${minSeg(tz.inicioSeg + tz.frames.toDouble() / tz.sr)}", color = TextoSuave,
                 fontSize = 12.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { parar(); inicio = if (inicio + 80 < duracion) inicio + 40 else 0.0 }) { Text("Otro trozo", color = Turquesa, fontSize = 12.sp) }
+            TextButton(onClick = { parar(); inicio = if (inicio + 40 < duracion) inicio + 20 else 0.0 }) {
+                Text("Otros 15 s", color = Turquesa, fontSize = 12.sp)
+            }
+        }
+        LinearProgressIndicator(progress = { avance }, Modifier.fillMaxWidth(), color = Turquesa)
+        @Composable
+        fun Boton(c: String, texto: String, color: Color) {
+            OutlinedButton(onClick = { tocar(c) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (sonando == c) color.copy(alpha = 0.2f) else Color.Transparent)) {
+                Text((if (sonando == c) "⏸  " else "▶  ") + texto, color = if (sonando == c) color else Color.White, fontSize = 15.sp)
+            }
         }
         if (ronda <= 10) {
-            Text("Ronda $ronda de 10 · aciertos: $aciertos", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                for (c in listOf("A", "B", "X")) OutlinedButton(onClick = { tocar(c) }, modifier = Modifier.weight(1f)) {
-                    Text(if (sonando == c) "⏸ $c" else "▶ $c", color = if (sonando == c) Turquesa else Color.White)
-                }
-            }
+            Text("$nombreParte · ronda $ronda de 10 · llevas $aciertos bien", color = Color.White, fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Boton("A", "Escuchar A", Amarillo)
+            Boton("B", "Escuchar B", Turquesa)
+            Text("Ronda $ronda de 10 · ¿Cuál es la desdoblada (con MQA)?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                for (c in listOf("A", "B")) Button(onClick = {
-                    val bien = (c == "B") == xEsB
+                for ((c, texto) in listOf("A" to "Es A", "B" to "Es B")) Button(onClick = {
+                    val bien = (c == "A") == desdobladaEsA
                     if (bien) aciertos++
-                    ultimo = if (bien) "✅ Bien: X era $c" else "❌ No: X era ${if (xEsB) "B" else "A"}"
-                    if (sonando == "X") parar()
-                    ronda++; xEsB = kotlin.random.Random.nextBoolean()
-                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Violeta)) { Text("X es $c") }
+                    val era = if (desdobladaEsA) "A" else "B"
+                    val sigue = if (ronda < 10) " · Ahora ronda ${ronda + 1} de 10: escucha A y B otra vez (se volvieron a sortear)." else ""
+                    ultimo = (if (bien) "✅ ¡Bien! La desdoblada era $era" else "❌ No: la desdoblada era $era") + sigue
+                    parar(); rep.reiniciar(); avance = 0f
+                    if (ronda == 10) tabla[nombreParte] = aciertos
+                    ronda++; desdobladaEsA = kotlin.random.Random.nextBoolean()
+                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Violeta)) { Text(texto, fontSize = 13.sp) }
             }
-            if (ultimo.isNotEmpty()) Text(ultimo, color = TextoSuave, fontSize = 12.sp)
+            if (ultimo.isNotEmpty()) Text(ultimo, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         } else {
-            Text("Resultado: $aciertos de 10", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text("$nombreParte: $aciertos de 10", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             Text(when {
-                aciertos >= 9 -> "Sí distingues la desdoblada: la diferencia es real para tu oído (al azar pasa 1 de cada 100 veces)."
-                aciertos == 8 -> "Probablemente la distingues (8 de 10 al azar pasa 1 de cada 18 veces). Repite para confirmar."
-                else -> "No se puede decir que las distingas: $aciertos de 10 puede ser azar."
-            }, color = TextoSuave, fontSize = 12.sp)
-            TextButton(onClick = { parar(); ronda = 1; aciertos = 0; ultimo = ""; xEsB = kotlin.random.Random.nextBoolean() }) {
-                Text("Repetir la prueba", color = Turquesa)
+                aciertos >= 9 -> "Sí reconoces la desdoblada: la diferencia es real para tu oído (adivinando, esto sale 1 de cada 100 veces)."
+                aciertos == 8 -> "Probablemente la reconoces (adivinando, 8 de 10 sale 1 de cada 18 veces). Repite para confirmar."
+                else -> "Con $aciertos de 10 no se puede decir que las distingas: adivinando al azar también sale algo así."
+            }, color = TextoSuave, fontSize = 13.sp)
+            TextButton(onClick = { parar(); ronda = 1; aciertos = 0; ultimo = ""; desdobladaEsA = kotlin.random.Random.nextBoolean() }) {
+                Text("Repetir \"$nombreParte\"", color = Turquesa)
             }
         }
+        if (tabla.isNotEmpty()) {
+            Text("Resultados", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            for ((n, v) in tabla) Text("$n: $v de 10" + if (v >= 9) "  ✅ la distingues" else if (v == 8) "  · probablemente" else "  · como al azar",
+                color = TextoSuave, fontSize = 13.sp)
+        }
+        // Fuera de la prueba: escuchar solo lo que cambia
+        Spacer(Modifier.height(10.dp))
+        Text("Para aprender qué buscar (no cuenta en la prueba):", color = TextoSuave, fontSize = 12.sp)
+        Boton("D", "Escuchar lo que cambia el MQA (subido ${"%.0f".format(tz.subidaDb)} dB)", Color(0xFFFF4D6D))
     }
 }
 /** "Volver canción a tipo MQA": lo último de Inicio. */
@@ -1420,7 +1534,7 @@ private fun PanelPruebaCiegas(a: Uri, b: Uri) {
 private fun SeccionSaborMqa() {
     val estado by Motor.saborMqa.collectAsState()
     var entrada by remember { mutableStateOf<Pair<Uri, String>?>(null) }
-    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+    val elegirDestino = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { dest ->
         val e = entrada
         if (dest != null && e != null) Motor.volverTipoMqa(e.first, dest, e.second)
     }
@@ -1459,7 +1573,7 @@ fun SelectorFrecuenciaMqa(familia441: Boolean = true) {
     var f by remember { mutableStateOf(com.isolatemusic.frequencies.audio.Desdoblador.factor) }
     val a = if (familia441) "176,4" else "192"; val b = if (familia441) "352,8" else "384"
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        for ((valor, texto) in listOf(4 to "$a kHz\nse oye en Android", 8 to "$b kHz\ncomo HiBy")) {
+        for ((valor, texto) in listOf(4 to "$a kHz\nmáximo para celular", 8 to "$b kHz\nmáximo para reproductor DAC")) {
             val elegido = f == valor
             OutlinedButton(
                 onClick = { f = valor; Motor.fijarFactorMqa(valor) }, modifier = Modifier.weight(1f),
@@ -1470,4 +1584,24 @@ fun SelectorFrecuenciaMqa(familia441: Boolean = true) {
     Text(if (f == 8) "Ojo: Android no reproduce FLAC de más de 192 kHz (da \"MediaPlayer error\"). Úsalo en HiBy o en un DAC."
         else "Guarda todo lo que esconde un MQA de 96 kHz y se reproduce en cualquier Android.",
         color = TextoSuave, fontSize = 11.sp)
+}
+/** "Guardar como" que abre en la carpeta Descargas (y no en la última carpeta usada, p. ej. la de los MQA). */
+class CrearEnDescargas(mime: String) : ActivityResultContracts.CreateDocument(mime) {
+    override fun createIntent(context: android.content.Context, input: String): Intent =
+        super.createIntent(context, input).putExtra(
+            android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+            Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"),
+        )
+}
+/** Qué significa cada color en las gráficas de diferencia. */
+@Composable
+private fun LeyendaColores(verde: String, rojo: String, gris: String) {
+    Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+        for ((col, nombre, texto) in listOf(
+            Triple(Color(0xFF3DDC84), "Verde", verde), Triple(Color(0xFFFF4D6D), "Rojo", rojo), Triple(Color(0xFF6A6A75), "Gris", gris),
+        )) Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 2.dp)) {
+            Box(Modifier.padding(top = 3.dp).size(12.dp).background(col))
+            Text("  $nombre: $texto", color = TextoSuave, fontSize = 12.sp)
+        }
+    }
 }

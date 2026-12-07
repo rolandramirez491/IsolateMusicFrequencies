@@ -57,7 +57,7 @@ data class Mezcla(
     /** Voz A/B por cantante (true) o voz principal / coros (false). */
     val cantantes: Boolean = true,
     /** MSEB: encendido y sus 10 controles (−100..100). */
-    val msebOn: Boolean = true,
+    val msebOn: Boolean = false,
     val mseb: List<Float> = List(MsebInfo.N) { 0f },
     /** Bajo MAX, limpieza de graves y volumen general (los pone la IA). */
     val extra: ExtraMseb = ExtraMseb(),
@@ -489,8 +489,7 @@ object Motor {
         aplicar(r, _mezcla.value)
         _reproductor.value = r
         _msebIa.value = _msebIaValores.value?.let { "Último ajuste: IA ${it.modo}" }
-        // Primera vez que se abre: la IA ajusta el MSEB sola
-        if (guardado == null) ajustarMsebConIa()
+        // El MSEB NO se ajusta ni se enciende solo (pedido del usuario): lo activa él con el interruptor o un botón de IA
     }
 
     fun cerrarCancion() {
@@ -561,7 +560,8 @@ object Motor {
             valores.any { it != 0f } -> IaGuardada("equilibrada", valores, extra)  // aún más antiguo
             else -> null
         }
-        Mezcla(msebOn = j.getBoolean("on"), mseb = valores, extra = extra)
+        // Al abrir, el MSEB empieza APAGADO aunque se haya usado antes: así nada se guarda con MSEB sin que el usuario lo pida
+        Mezcla(msebOn = false, mseb = valores, extra = extra)
     } catch (_: Exception) { null }
 
     /** Todo el MSEB en 0 (y sin Bajo MAX): para comparar con lo que hizo la IA. */
