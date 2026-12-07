@@ -146,6 +146,7 @@ object Motor {
         if (iniciado) return
         iniciado = true
         app = ctx.applicationContext
+        com.isolatemusic.frequencies.audio.Desdoblador.factor = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getInt("mqa_factor", 4)
         Biblioteca.limpiarIncompletas(app, null)
         refrescar()
     }
@@ -678,6 +679,33 @@ object Motor {
         }
     }
 
+    /** "Guardar lo que estoy escuchando" donde elija el usuario, en WAV o FLAC. */
+    fun exportarMezclaA(destino: Uri, formato: String) {
+        val r = _reproductor.value ?: return
+        if (_exportando.value != null) return
+        val m = _mezcla.value
+        _exportando.value = 0f
+        alcance.launch(Dispatchers.IO) {
+            try {
+                Exportador.exportarMezclaA(
+                    app, destino, formato, r.cancion, m.gananciasPistas(), m.gananciasBandas(), m.original, m.cantantes,
+                    if (m.msebOn) m.mseb.toFloatArray() else null, m.extra,
+                ) { _exportando.value = it }
+                avisar("Guardada en ${if (formato == "flac") "FLAC 24 bits" else "WAV 16 bits"} en el lugar que elegiste")
+            } catch (e: Exception) {
+                Log.e(TAG, "exportar", e)
+                avisar("No se pudo guardar: ${e.message}")
+            } finally {
+                _exportando.value = null
+            }
+        }
+    }
+
+    /** Nombre sugerido para guardar lo que se escucha. */
+    fun nombreMezcla(ext: String): String {
+        val c = _reproductor.value?.cancion ?: return "mezcla.$ext"
+        return "${c.titulo} - ${_mezcla.value.descripcion(c)}.$ext".replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    }
     /** "Guardar canción con MSEB": la canción entera, con lo que se escucha, en el mismo formato del original. */
     fun guardarConMseb() {
         val r = _reproductor.value ?: return
@@ -740,6 +768,12 @@ object Motor {
 
     fun cancelarLoteMqa() { cancelarLote = true }
     fun olvidarLoteMqa() { if (_loteMqa.value?.terminado == true) _loteMqa.value = null }
+
+    /** 4 = 176,4/192 kHz (Android lo reproduce) u 8 = 352,8/384 kHz (como HiBy). */
+    fun fijarFactorMqa(f: Int) {
+        com.isolatemusic.frequencies.audio.Desdoblador.factor = f
+        app.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().putInt("mqa_factor", f).apply()
+    }
 
     fun tituloDe(uri: Uri): String = nombreDe(uri)
 
@@ -874,6 +908,7 @@ object Motor {
                 require(uri != null) { "No encontré el archivo original de la canción" }
                 val res = com.isolatemusic.frequencies.audio.Desdoblador.desdoblar(app, c, uri) { _exportando.value = it }
                 Log.i(TAG, "MQA desdoblada en ${System.currentTimeMillis() - t0} ms: ${res.ruta}")
+                try { File(c.carpeta, "mqa_desdoblada.txt").writeText(res.ruta) } catch (_: Exception) {}
                 avisar("MQA desdoblada a FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(res.sr)} kHz en ${res.ruta}")
             } catch (e: Throwable) {
                 Log.e(TAG, "desdoblar MQA", e)

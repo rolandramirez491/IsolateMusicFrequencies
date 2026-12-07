@@ -49,11 +49,17 @@ object Desdoblador {
 
     class Resultado(val ruta: String, val sr: Int, val decodifico: Boolean, val info: InfoMqa)
 
+    /**
+     * Cuántas veces la frecuencia del archivo: 4 = 176,4/192 kHz (lo máximo que reproduce Android: su lector FLAC
+     * rechaza más de 192 kHz y da "MediaPlayer error -1"); 8 = 352,8/384 kHz, como lo muestra HiBy.
+     */
+    @Volatile var factor = 4
+
     fun desdoblar(ctx: Context, c: Cancion, uri: Uri, progreso: (Float) -> Unit): Resultado =
         desdoblar(ctx, c.titulo, uri, Espectro.archivo(c.carpeta), progreso) { false }
 
     /** Bytes que ocupará más o menos el FLAC desdoblado (medido: ~0,6 de 24 bits × 8 sin comprimir). */
-    fun tamanoEstimado(cuadros: Long): Long = (cuadros * 8 * 6 * 0.65).toLong()
+    fun tamanoEstimado(cuadros: Long): Long = (cuadros * factor * 6 * 0.65).toLong()
 
     /**
      * Desdobla [uri] (un FLAC con MQA, no hace falta separarlo) y guarda el resultado en Música; [espectros] es
@@ -71,26 +77,27 @@ object Desdoblador {
             val sr = lector.info.sr
             require(lector.info.canales == 2) { "El MQA debe ser estéreo" }
             require(sr == 44100 || sr == 48000) { "MQA a $sr Hz no soportado" }
-            val srSal = sr * 8
+            val fac = factor
+            val srSal = sr * fac
             val sube = 24 - lector.info.bits
             val total = lector.info.totalMuestras.coerceAtLeast(1)
             val salida = File(tmp, "salida.flac")
             val esc = EscritorFlac(salida, srSal, 2, 24, lector.info.bloques)
             val espOrig = Espectro(sr, 8192, total)
-            val espSal = Espectro(srSal, 65536, total * 8)
+            val espSal = Espectro(srSal, 8192 * fac, total * fac)
 
             // Con contenido plegado: adaptador (decodifica ×2 y renderiza ×4). Sin él: decodificador directo (sale 1:1)
             // y luego el renderizador MQA ×2 y ×4 con el filtro del estudio.
-            if (info.plegado) ad = MqaNativo.adaptadorCrear(sr, 4) else dec = MqaNativo.decCrear(sr)
+            if (info.plegado) ad = MqaNativo.adaptadorCrear(sr, fac / 2) else dec = MqaNativo.decCrear(sr)
             require(ad != 0L || dec != 0L) { "No se pudo abrir el decodificador MQA" }
             Log.i(TAG, "MQA plegado=${info.plegado}, original ${info.frecuenciaOriginal} Hz, filtro ${info.filtroRender}")
             val filtro = info.filtroRender and 15
-            r2 = MqaNativo.renderCrear(2, filtro); r4 = MqaNativo.renderCrear(4, filtro)
+            r2 = MqaNativo.renderCrear(2, filtro); r4 = MqaNativo.renderCrear(fac / 2, filtro)   // r4: el segundo paso (×2 o ×4)
             // Con contenido plegado: la misma canción desdoblada SIN lo escondido (solo el renderizador MQA ×2 y ×4, con el
             // mismo filtro), para la gráfica "lo que agrega lo escondido" = con lo escondido menos sin lo escondido.
             // Sin contenido plegado el decodificador pasa 1:1, así que la salida ya ES la versión sin lo escondido.
-            val espBase = if (ad != 0L) Espectro(srSal, 65536, total * 8) else null
-            if (espBase != null) { r2b = MqaNativo.renderCrear(2, filtro); r4b = MqaNativo.renderCrear(4, filtro) }
+            val espBase = if (ad != 0L) Espectro(srSal, 8192 * fac, total * fac) else null
+            if (espBase != null) { r2b = MqaNativo.renderCrear(2, filtro); r4b = MqaNativo.renderCrear(fac / 2, filtro) }
             var base24 = IntArray(0); var base2 = IntArray(0); var base8 = IntArray(0); var fb = FloatArray(0)
 
             val cap = 1 shl 15
@@ -127,13 +134,13 @@ object Desdoblador {
                     }
                     if (b24.size < k * 2) b24 = IntArray(k * 2)
                     for (i in 0 until k * 2) b24[i] = sacado[i] shr 8
-                    when (srSal / tasaDec) {
-                        1 -> escribir(b24, k)
-                        4 -> {   // decodificado a 2×: falta el render ×4 (ya lo hizo el adaptador si tasa = 8×)
+                    when {
+                        srSal == tasaDec -> escribir(b24, k)
+                        tasaDec == 2 * sr -> {   // decodificado a 2×: falta el segundo paso del render
                             if (b8.size < k * 8) b8 = IntArray(k * 8)
                             escribir(b8, MqaNativo.renderCorrer(r4, b24, k, b8))
                         }
-                        else -> {   // tal cual a 44,1/48 kHz: render MQA ×2 y ×4 con el filtro del estudio
+                        else -> {   // tal cual a 44,1/48 kHz: render MQA ×2 y luego ×2 o ×4 con el filtro del estudio
                             if (b2.size < k * 4) b2 = IntArray(k * 4)
                             if (b8.size < k * 16) b8 = IntArray(k * 16)
                             val m2 = MqaNativo.renderCorrer(r2, b24, k, b2)

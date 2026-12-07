@@ -1,4 +1,4 @@
-﻿package com.isolatemusic.frequencies.audio
+package com.isolatemusic.frequencies.audio
 
 import android.content.ContentValues
 import android.content.Context
@@ -79,9 +79,11 @@ object Exportador {
 
     /** Escribe en [o] la mezcla de [c] con esas ganancias (y bandas si se dan), en 16 bits. */
     private fun render(
-        o: OutputStream, c: Cancion, gPistas: FloatArray, gBandas: FloatArray?, original: Boolean,
+        o: OutputStream?, c: Cancion, gPistas: FloatArray, gBandas: FloatArray?, original: Boolean,
         cantantes: Boolean, limitarSalida: Boolean, progreso: (Float) -> Unit, mseb: FloatArray? = null,
         extra: ExtraMseb = ExtraMseb(),
+        /** Si se da, recibe cada bloque ya limitado (float estéreo) en vez de escribir un WAV en [o]. */
+        alBloque: ((FloatArray, Int) -> Unit)? = null,
     ) {
         val master = if (mseb != null) Math.pow(10.0, extra.masterDb / 20.0).toFloat() else 1f
         val g = gPistas.copyOf()
@@ -96,7 +98,7 @@ object Exportador {
         if (mseb != null) { motor.bajoMaxDb = extra.bajoMaxDb; motor.limpiarGraves = extra.limpiar }
         val lectorOriginal = mapearPcm(c.original)
         val filtro = gBandas?.let { FiltroBandas().also { f -> f.fijar(it) } }
-        o.write(cabeceraWav(c.frames))
+        if (alBloque == null) o!!.write(cabeceraWav(c.frames))
         var pos = 0L
         while (pos < c.frames) {
             val n = min(B.toLong(), c.frames - pos).toInt()
@@ -109,12 +111,17 @@ object Exportador {
                 if (procMseb != null) procMseb.procesar(buf, n, mseb)
                 if (master != 1f) for (i in 0 until n * 2) buf[i] *= master
             }
-            salida.clear()
-            for (i in 0 until n * 2) {
-                val v = if (limitarSalida) limitar(buf[i]) else buf[i]
-                salida.putShort((v * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+            if (alBloque != null) {
+                if (limitarSalida) for (i in 0 until n * 2) buf[i] = limitar(buf[i])
+                alBloque(buf, n)
+            } else {
+                salida.clear()
+                for (i in 0 until n * 2) {
+                    val v = if (limitarSalida) limitar(buf[i]) else buf[i]
+                    salida.putShort((v * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+                }
+                o!!.write(salida.array(), 0, n * 4)
             }
-            o.write(salida.array(), 0, n * 4)
             pos += n
             progreso(pos.toFloat() / c.frames)
         }
@@ -129,6 +136,38 @@ object Exportador {
         os.use { render(it, c, gPistas, gBandas, original, cantantes, true, progreso, mseb, extra) }
         cerrar()
         return ruta
+    }
+
+    /**
+     * Lo que se está escuchando, en el lugar que eligió el usuario ([destino], de CreateDocument):
+     * "wav" = WAV 16 bits / 44,1 kHz; "flac" = FLAC 24 bits / 44,1 kHz (sin pérdida, ~la mitad de tamaño).
+     */
+    fun exportarMezclaA(
+        ctx: Context, destino: android.net.Uri, formato: String, c: Cancion, gPistas: FloatArray, gBandas: FloatArray,
+        original: Boolean, cantantes: Boolean, mseb: FloatArray?, extra: ExtraMseb, progreso: (Float) -> Unit,
+    ) {
+        val cr = ctx.contentResolver
+        if (formato == "flac") {
+            val tmp = File(ctx.cacheDir, "mezcla_export.flac")
+            try {
+                val esc = EscritorFlac(tmp, 44100, 2, 24)
+                val m = Array(2) { IntArray(8192) }
+                render(null, c, gPistas, gBandas, original, cantantes, true, { progreso(0.95f * it) }, mseb, extra) { b, n ->
+                    for (i in 0 until n) {
+                        m[0][i] = (b[2 * i] * 8388607f).roundToInt().coerceIn(-8388608, 8388607)
+                        m[1][i] = (b[2 * i + 1] * 8388607f).roundToInt().coerceIn(-8388608, 8388607)
+                    }
+                    esc.escribir(m, n)
+                }
+                esc.close()
+                cr.openOutputStream(destino, "w")!!.use { o -> tmp.inputStream().use { it.copyTo(o, 1 shl 20) } }
+                progreso(1f)
+            } finally { tmp.delete() }
+        } else {
+            cr.openOutputStream(destino, "w")!!.use { os ->
+                BufferedOutputStream(os, 1 shl 20).use { render(it, c, gPistas, gBandas, original, cantantes, true, progreso, mseb, extra) }
+            }
+        }
     }
 
     /** Cada pista separada en su propio WAV (con el volumen original de la canción). */

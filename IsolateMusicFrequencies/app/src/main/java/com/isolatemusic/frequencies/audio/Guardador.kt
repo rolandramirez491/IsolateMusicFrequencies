@@ -34,7 +34,7 @@ data class Origen(
     /** El máster MQA tiene más kHz que el archivo: esconde calidad (solo esas vale la pena desdoblar). */
     val escondeCalidad: Boolean get() = esMqa && mqaOriginal > sr
     /** MQA: se guarda como lo entrega un DAC MQA, 24 bits a 8× (352,8 kHz desde 44,1; 384 kHz desde 48). */
-    val srGuardado: Int get() = if (esMqa && sr <= 48000) sr * 8 else sr
+    val srGuardado: Int get() = if (esMqa && sr <= 48000) sr * Desdoblador.factor else sr
 
     fun json(): JSONObject = JSONObject().put("uri", uri).put("formato", formato).put("mime", mime)
         .put("sr", sr).put("bits", bits).put("canales", canales).put("kbps", kbps).put("mqa", mqaOriginal)

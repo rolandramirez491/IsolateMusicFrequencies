@@ -240,8 +240,9 @@ fun PantallaInicio() {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("🎚️  Desdoblar MQA (sin separar) → FLAC 24 bits / 352,8 kHz", color = Turquesa, fontWeight = FontWeight.SemiBold) }
             Text("Elige una o varias canciones MQA (o toda la carpeta). Solo se desdoblan las que esconden calidad " +
-                "(máster de más kHz que el archivo); las demás se saltan. Cada una pesa unos 300 MB a 352,8 kHz.", color = TextoSuave, fontSize = 12.sp,
+                "(máster de más kHz que el archivo); las demás se saltan. Cada una pesa unos 150 MB a 176,4 kHz o 300 MB a 352,8 kHz.", color = TextoSuave, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 2.dp))
+            SelectorFrecuenciaMqa()
         }
         lote?.let { l -> item { TarjetaLoteMqa(l) } }
         if (canciones.isNotEmpty()) {
@@ -556,15 +557,35 @@ fun PantallaMezclador(id: String) {
             Text("Guardando… ${(exp * 100).toInt()} %", color = TextoSuave)
             LinearProgressIndicator(progress = { exp }, Modifier.fillMaxWidth(), color = Turquesa)
         } else {
+            // Guardar lo que estoy escuchando: elegir formato y luego dónde
+            var elegirFormato by remember { mutableStateOf(false) }
+            val guardarWav = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { d ->
+                if (d != null) Motor.exportarMezclaA(d, "wav")
+            }
+            val guardarFlac = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { d ->
+                if (d != null) Motor.exportarMezclaA(d, "flac")
+            }
             Button(
-                onClick = { Motor.exportarMezcla() }, modifier = Modifier.fillMaxWidth(),
+                onClick = { elegirFormato = !elegirFormato }, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
-            ) { Text("Guardar lo que estoy escuchando (WAV)", fontWeight = FontWeight.SemiBold) }
+            ) { Text("Guardar lo que estoy escuchando…", fontWeight = FontWeight.SemiBold) }
+            if (elegirFormato) {
+                Text("¿En qué formato? Después eliges dónde guardarla.", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    OutlinedButton(onClick = { elegirFormato = false; guardarFlac.launch(Motor.nombreMezcla("flac")) }, modifier = Modifier.weight(1f)) {
+                        Text("FLAC 24 bits", color = Turquesa, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(onClick = { elegirFormato = false; guardarWav.launch(Motor.nombreMezcla("wav")) }, modifier = Modifier.weight(1f)) {
+                        Text("WAV 16 bits", color = Color.White)
+                    }
+                }
+                Text("FLAC: sin pérdida y pesa como la mitad. WAV: lo abre cualquier programa.", color = TextoSuave, fontSize = 12.sp)
+            }
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = { Motor.exportarPistas() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Guardar las 6 pistas por separado (WAV)")
             }
-            Text("Se guardan en Música/IsolateMusicFrequencies", color = TextoSuave, fontSize = 12.sp,
+            Text("Las pistas por separado se guardan en Música/IsolateMusicFrequencies", color = TextoSuave, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp))
         }
 
@@ -1027,6 +1048,18 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
     val c = remember(id, exportando) { Biblioteca.buscar(Motor.app, id) } ?: return
     val datos = remember(id, exportando) { if (exportando == null) leerEspectros(c) else null }
     val esMqa = c.origen?.esMqa == true
+    // dónde quedó la desdoblada de esta canción (para "Descargar" y la prueba a ciegas)
+    val rutaDesdoblada = remember(id, exportando) {
+        try { java.io.File(c.carpeta, "mqa_desdoblada.txt").takeIf { it.exists() }?.readText()?.trim() } catch (_: Exception) { null }
+            ?: c.origen?.takeIf { it.esMqa }?.let { o ->
+                // desdobladas antes de guardar la ruta: buscar por el nombre con que se guardan
+                val r = "Música/IsolateMusicFrequencies/${c.titulo} (MQA ${com.isolatemusic.frequencies.audio.Origen.khz(o.srGuardado)} kHz).flac"
+                r.takeIf { Motor.uriDe(it) != null }
+            }
+    }
+    val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/flac")) { dest ->
+        if (dest != null && rutaDesdoblada != null) Motor.descargar(rutaDesdoblada, dest)
+    }
     val colA = Amarillo
     val colB = Turquesa
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0D)), modifier = Modifier.fillMaxWidth()) {
@@ -1053,6 +1086,8 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
                     Text("Desdoblar igual → FLAC 24 bits / ${com.isolatemusic.frequencies.audio.Origen.khz(o.srGuardado)} kHz", color = TextoSuave)
                 }
             } else {
+                SelectorFrecuenciaMqa(o.sr % 44100 == 0)
+                Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = { Motor.desdoblarMqa() }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
@@ -1065,9 +1100,19 @@ private fun SeccionEspectros(id: String, exportando: Float?) {
             if (datos == null) {
                 Text("Al desdoblar aparecen aquí los dos espectros: el MQA original y el desdoblado.",
                     color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                return@Column
+            } else GraficasDiferencia(datos)
+            // Al final: descargar y prueba a ciegas
+            if (rutaDesdoblada != null && exportando == null) {
+                Spacer(Modifier.height(10.dp))
+                Text("Desdoblada: ${rutaDesdoblada.substringAfterLast('/')}", color = Color.White, fontSize = 13.sp)
+                TextButton(onClick = { elegirDestino.launch(rutaDesdoblada.substringAfterLast('/')) }, contentPadding = PaddingValues(0.dp)) {
+                    Text("⬇️ Descargar (elige dónde)", color = Turquesa, fontSize = 13.sp)
+                }
+                val ua = remember(o.uri) { Uri.parse(o.uri) }
+                val ub = remember(rutaDesdoblada) { Motor.uriDe(rutaDesdoblada) }
+                if (ub != null) PruebaCiegas(ua, ub)
+                else Text("No encuentro la desdoblada en Música (¿la borraste?). Desdóblala otra vez.", color = TextoSuave, fontSize = 12.sp)
             }
-            GraficasDiferencia(datos)
         }
     }
 }
@@ -1299,38 +1344,49 @@ private fun PruebaCiegas(a: Uri, b: Uri) {
 
 @Composable
 private fun PanelPruebaCiegas(a: Uri, b: Uri) {
-    val jugadores = remember(a, b) {
-        try { listOf(a, b).map { u -> android.media.MediaPlayer().apply { setDataSource(Motor.app, u); prepare() } } }
-        catch (_: Exception) { null }
+    val duracion = remember(a) { com.isolatemusic.frequencies.audio.PreparadorAbx.duracion(Motor.app, a) }
+    var inicio by remember(a, b) { mutableStateOf(maxOf(0.0, duracion / 3)) }
+    var trozo by remember(a, b) { mutableStateOf<com.isolatemusic.frequencies.audio.TrozoAbx?>(null) }
+    var error by remember(a, b) { mutableStateOf<String?>(null) }
+    LaunchedEffect(a, b, inicio) {
+        trozo = null; error = null
+        try {
+            trozo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.isolatemusic.frequencies.audio.PreparadorAbx.preparar(Motor.app, a, b, inicio)
+            }
+        } catch (e: Throwable) { error = e.message ?: e.toString() }
     }
-    androidx.compose.runtime.DisposableEffect(jugadores) {
-        onDispose { jugadores?.forEach { try { it.release() } catch (_: Exception) {} } }
-    }
+    val rep = remember(trozo) { trozo?.let { com.isolatemusic.frequencies.audio.ReproductorAbx(it) } }
+    androidx.compose.runtime.DisposableEffect(rep) { onDispose { rep?.liberar() } }
     var ronda by remember { mutableStateOf(1) }
     var aciertos by remember { mutableStateOf(0) }
     var xEsB by remember { mutableStateOf(kotlin.random.Random.nextBoolean()) }
     var sonando by remember { mutableStateOf("") }
     var ultimo by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().background(Color(0xFF15151A)).padding(10.dp)) {
-        if (jugadores == null) {
-            Text("No se pudieron abrir los dos archivos para la prueba.", color = TextoSuave, fontSize = 12.sp)
+        Text("A = original · B = desdoblada · X = una de las dos, al azar. Escucha y di cuál es X. Al cambiar sigues en el " +
+            "mismo punto (trozo de 40 s en bucle). Las dos van al mismo volumen y a la misma frecuencia (88,2 o 96 kHz), " +
+            "así solo cambia lo que el MQA cambió. Usa audífonos.", color = TextoSuave, fontSize = 12.sp)
+        val tz = trozo
+        if (error != null) { Text("No se pudo preparar la prueba: $error", color = Color(0xFFFF4D6D), fontSize = 12.sp); return@Column }
+        if (tz == null || rep == null) {
+            Text("Preparando el trozo desde ${minSeg(inicio)}…", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp), color = Turquesa)
             return@Column
         }
-        fun parar() { jugadores.forEach { if (it.isPlaying) it.pause() }; sonando = "" }
+        fun parar() { rep.fuente = -1; sonando = "" }
         fun tocar(cual: String) {
-            val pos = jugadores.firstOrNull { it.isPlaying }?.currentPosition ?: jugadores.maxOf { it.currentPosition }
-            val otra = sonando == cual
-            parar()
-            if (otra) return
-            val j = jugadores[when (cual) { "A" -> 0; "B" -> 1; else -> if (xEsB) 1 else 0 }]
-            j.seekTo(pos); j.start(); sonando = cual
+            if (sonando == cual) { parar(); return }
+            rep.fuente = when (cual) { "A" -> 0; "B" -> 1; else -> if (xEsB) 1 else 0 }
+            sonando = cual
         }
-        Text("A = original · B = desdoblada · X = una de las dos, al azar. Escucha y di cuál es X. Al cambiar sigues en el " +
-            "mismo punto de la canción. Usa audífonos y el mismo volumen. Ojo: el teléfono puede bajar la desdoblada a 48 kHz " +
-            "al reproducirla; la prueba compara lo que de verdad suena.", color = TextoSuave, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text("Trozo: ${minSeg(tz.inicioSeg)} a ${minSeg(tz.inicioSeg + tz.frames.toDouble() / tz.sr)}", color = TextoSuave,
+                fontSize = 12.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { parar(); inicio = if (inicio + 80 < duracion) inicio + 40 else 0.0 }) { Text("Otro trozo", color = Turquesa, fontSize = 12.sp) }
+        }
         if (ronda <= 10) {
-            Text("Ronda $ronda de 10 · aciertos: $aciertos", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 6.dp))
+            Text("Ronda $ronda de 10 · aciertos: $aciertos", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                 for (c in listOf("A", "B", "X")) OutlinedButton(onClick = { tocar(c) }, modifier = Modifier.weight(1f)) {
                     Text(if (sonando == c) "⏸ $c" else "▶ $c", color = if (sonando == c) Turquesa else Color.White)
@@ -1359,7 +1415,6 @@ private fun PanelPruebaCiegas(a: Uri, b: Uri) {
         }
     }
 }
-
 /** "Volver canción a tipo MQA": lo último de Inicio. */
 @Composable
 private fun SeccionSaborMqa() {
@@ -1396,4 +1451,23 @@ private fun SeccionSaborMqa() {
                 color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
+}
+
+/** Elegir a qué frecuencia se guarda el MQA desdoblado. */
+@Composable
+fun SelectorFrecuenciaMqa(familia441: Boolean = true) {
+    var f by remember { mutableStateOf(com.isolatemusic.frequencies.audio.Desdoblador.factor) }
+    val a = if (familia441) "176,4" else "192"; val b = if (familia441) "352,8" else "384"
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        for ((valor, texto) in listOf(4 to "$a kHz\nse oye en Android", 8 to "$b kHz\ncomo HiBy")) {
+            val elegido = f == valor
+            OutlinedButton(
+                onClick = { f = valor; Motor.fijarFactorMqa(valor) }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (elegido) Turquesa.copy(alpha = 0.18f) else Color.Transparent),
+            ) { Text(texto, color = if (elegido) Turquesa else TextoSuave, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+    }
+    Text(if (f == 8) "Ojo: Android no reproduce FLAC de más de 192 kHz (da \"MediaPlayer error\"). Úsalo en HiBy o en un DAC."
+        else "Guarda todo lo que esconde un MQA de 96 kHz y se reproduce en cualquier Android.",
+        color = TextoSuave, fontSize = 11.sp)
 }
