@@ -202,6 +202,39 @@ class Reproductor(val cancion: Cancion) {
     @Volatile var limpiarGraves = false
     @Volatile var masterDb = 0f
 
+    /** Bucle A-B en cuadros (−1 = sin bucle). */
+    @Volatile var bucleA = -1L
+    @Volatile var bucleB = -1L
+    /** Metrónomo sobre los pulsos detectados (primer pulso fuerte = el "1" del compás). */
+    @Volatile var pulsos: LongArray? = null
+    @Volatile var primerFuerte = 0
+    @Volatile var metronomo = false
+
+    /** Velocidad (0,5–1,5) y tono en semitonos, independientes: el estirador de tiempo de Android (como Moises). */
+    fun fijarVelocidadTono(velocidad: Float, semitonos: Int) {
+        try {
+            track.playbackParams = android.media.PlaybackParams()
+                .setSpeed(velocidad).setPitch(Math.pow(2.0, semitonos / 12.0).toFloat())
+        } catch (e: Exception) { android.util.Log.w("Reproductor", "velocidad/tono: ${e.message}") }
+    }
+
+    private fun clics(buf: FloatArray, n: Int, desde: Long, ps: LongArray) {
+        val largo = SR / 20
+        var i = java.util.Arrays.binarySearch(ps, desde - largo).let { if (it < 0) -it - 1 else it }
+        while (i < ps.size && ps[i] < desde + n) {
+            val fuerte = ((i - primerFuerte) % 4 + 4) % 4 == 0
+            val f = if (fuerte) 1760.0 else 1320.0
+            val amp = if (fuerte) 0.45 else 0.3
+            for (j in 0 until n) {
+                val t = desde + j - ps[i]
+                if (t < 0 || t >= largo) continue
+                val v = (amp * Math.sin(2 * Math.PI * f * t / SR) * Math.exp(-t / (SR * 0.012))).toFloat()
+                buf[2 * j] += v; buf[2 * j + 1] += v
+            }
+            i++
+        }
+    }
+
     /** Nivel (RMS) de cada pista, para los medidores. */
     val nivel: FloatArray get() = motor.nivel
     /** Últimas muestras de salida (mono) para el analizador de espectro. */
@@ -324,6 +357,8 @@ class Reproductor(val cancion: Cancion) {
             }
 
             if (pendiente == 0) {
+                val bA = bucleA; val bB = bucleB
+                if (bA >= 0 && bB > bA && posLectura >= bB) { pedidoSalto = bA; continue }
                 val n = min(BLOQUE.toLong(), frames - posLectura).toInt()
                 if (n <= 0) {
                     esperaFin++
@@ -367,6 +402,8 @@ class Reproductor(val cancion: Cancion) {
                     }
                 }
                 oAct = oObj
+                val ps = pulsos
+                if (metronomo && ps != null) clics(buf, n, posLectura, ps)
 
                 var p = anilloPos
                 for (i in 0 until n) {

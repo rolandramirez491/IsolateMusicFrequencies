@@ -1,5 +1,23 @@
 package com.isolatemusic.frequencies.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.isolatemusic.frequencies.audio.IaMezcla
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.isolatemusic.frequencies.audio.Analisis
+import com.isolatemusic.frequencies.audio.Analizador
+import com.isolatemusic.frequencies.audio.Notas
+import com.isolatemusic.frequencies.audio.SonidoGlobal
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -121,18 +139,44 @@ fun AppRaiz() {
     val pantalla by Nav.pantalla.collectAsState()
     val mensaje by Motor.mensaje.collectAsState()
     val snack = remember { SnackbarHostState() }
+    var pestana by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(mensaje) {
         val m = mensaje ?: return@LaunchedEffect
         Motor.avisar(null)
         snack.showSnackbar(m)
     }
-    Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Fondo) { pad ->
+    Scaffold(
+        snackbarHost = { SnackbarHost(snack) }, containerColor = Fondo,
+        bottomBar = { if (pantalla == Pantalla.Inicio) BarraMenu(pestana) { pestana = it } },
+    ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (val p = pantalla) {
-                Pantalla.Inicio -> PantallaInicio()
+                Pantalla.Inicio -> when (pestana) {
+                    0 -> PantallaInicio(0)
+                    1 -> PantallaInicio(1)
+                    2 -> PantallaSonido()
+                    else -> PantallaAcerca()
+                }
                 Pantalla.Procesando -> PantallaProcesando()
                 is Pantalla.Mezclador -> PantallaMezclador(p.id)
             }
+        }
+    }
+}
+
+/** Menú de abajo, como Moises. */
+@Composable
+private fun BarraMenu(sel: Int, cambiar: (Int) -> Unit) {
+    NavigationBar(containerColor = Superficie) {
+        listOf("🎵" to "Canciones", "💿" to "MQA", "🔊" to "Sonido", "⚙️" to "Más").forEachIndexed { i, (icono, titulo) ->
+            NavigationBarItem(
+                selected = sel == i, onClick = { cambiar(i) },
+                icon = { Text(icono, fontSize = 22.sp) },
+                label = { Text(titulo, fontSize = 12.sp, fontWeight = if (sel == i) FontWeight.Bold else FontWeight.Normal) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = Violeta.copy(alpha = 0.35f), selectedTextColor = Color.White, unselectedTextColor = TextoSuave,
+                ),
+            )
         }
     }
 }
@@ -142,7 +186,7 @@ fun AppRaiz() {
 // ----------------------------------------------------------------------
 
 @Composable
-fun PantallaInicio() {
+fun PantallaInicio(seccion: Int = 0) {
     val ctx = LocalContext.current
     val canciones by Motor.canciones.collectAsState()
     val trabajo by Motor.trabajo.collectAsState()
@@ -189,16 +233,17 @@ fun PantallaInicio() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column {
-                Text("Isolate Music Frequencies", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(if (seccion == 0) "Canciones" else "MQA", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Desarma cualquier canción: voz, batería, bajo, guitarra, piano y demás instrumentos, " +
-                        "y cada rango de frecuencias, desde los sub-graves hasta el brillo. Todo dentro de tu teléfono, sin internet.",
+                    if (seccion == 0) "Separa voz, batería, bajo, guitarra, piano y demás; mira los acordes, cambia el tono y la " +
+                        "velocidad, y practica con metrónomo y bucle. Todo dentro de tu teléfono, sin internet."
+                    else "Desdobla los MQA que esconden calidad, compáralos a ciegas y dale el sabor MQA a cualquier canción.",
                     color = TextoSuave, fontSize = 14.sp,
                 )
             }
         }
-        trabajo?.let { t ->
+        if (seccion == 0) trabajo?.let { t ->
             item {
                 Card(
                     Modifier.fillMaxWidth().clickable { Nav.ir(Pantalla.Procesando) },
@@ -225,7 +270,7 @@ fun PantallaInicio() {
                 }
             }
         }
-        item {
+        if (seccion == 0) item {
             Button(
                 onClick = { elegir.launch(arrayOf("audio/*")) },
                 modifier = Modifier.fillMaxWidth().height(58.dp),
@@ -233,7 +278,7 @@ fun PantallaInicio() {
                 colors = ButtonDefaults.buttonColors(containerColor = Violeta),
             ) { Text("🎵  Elegir canción para separar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         }
-        item {
+        if (seccion == 1) item {
             OutlinedButton(
                 onClick = { elegirMqa.launch(arrayOf("audio/flac", "audio/x-flac", "audio/*")) },
                 enabled = lote?.terminado != false,
@@ -244,8 +289,8 @@ fun PantallaInicio() {
                 modifier = Modifier.padding(top = 2.dp))
             SelectorFrecuenciaMqa()
         }
-        lote?.let { l -> item { TarjetaLoteMqa(l) } }
-        if (canciones.isNotEmpty()) {
+        if (seccion == 1) lote?.let { l -> item { TarjetaLoteMqa(l) } }
+        if (seccion == 0 && canciones.isNotEmpty()) {
             item { Titulo("Canciones separadas (${canciones.size})") }
             items(canciones, key = { it.id }) { c ->
                 Card(
@@ -259,8 +304,10 @@ fun PantallaInicio() {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.titulo, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val an = remember(c.id) { Analisis.leer(Analisis.archivo(c.carpeta)) }
                             Text(
-                                "${minSeg(c.segundos)} · ${DateFormat.getDateInstance(DateFormat.SHORT).format(Date(c.fecha))}",
+                                "${minSeg(c.segundos)} · ${DateFormat.getDateInstance(DateFormat.SHORT).format(Date(c.fecha))}" +
+                                    (an?.let { " · ${it.bpm.roundToInt()} BPM · ${Notas.corta(it.tonica, it.mayor)}" } ?: ""),
                                 color = TextoSuave, fontSize = 13.sp,
                             )
                         }
@@ -269,6 +316,7 @@ fun PantallaInicio() {
                 }
             }
         }
+        if (seccion == 0) {
         item { Titulo("Música del teléfono") }
         if (!tienePermiso) {
             item {
@@ -314,7 +362,8 @@ fun PantallaInicio() {
                 }
             }
         }
-        item { SeccionSaborMqa() }
+        }
+        if (seccion == 1) item { SeccionSaborMqa() }
         item { Spacer(Modifier.height(24.dp)) }
     }
 
@@ -467,155 +516,219 @@ fun PantallaMezclador(id: String) {
     val barras = remember { mutableStateOf(FloatArray(BARRAS) { -90f }) }
     LaunchedEffect(r) { bucleVivo(r, { pos = it }, niveles, barras) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            TextButton(onClick = { salir() }) { Text("←", fontSize = 22.sp, color = Color.White) }
-            Text(
-                r.cancion.titulo, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-        }
+    // ---- Como Moises: tempo, tonalidad y acordes; tono, velocidad, bucle A-B y metrónomo ----
+    var analisis by remember(r) { mutableStateOf<Analisis?>(null) }
+    var analizando by remember(r) { mutableStateOf(true) }
+    var avanceAnalisis by remember(r) { mutableFloatStateOf(0f) }
+    LaunchedEffect(r) {
+        analisis = try {
+            withContext(Dispatchers.IO) { Analizador.obtener(r.cancion) { avanceAnalisis = it } }
+        } catch (e: Throwable) { android.util.Log.e("Analisis", "no se pudo analizar", e); null }
+        analizando = false
+        analisis?.let { r.pulsos = it.pulsos; r.primerFuerte = it.primerFuerte }
+    }
+    var tono by remember(r) { mutableIntStateOf(0) }
+    var velocidad by remember(r) { mutableFloatStateOf(1f) }
+    var metro by remember(r) { mutableStateOf(false) }
+    var bucleA by remember(r) { mutableLongStateOf(-1L) }
+    var bucleB by remember(r) { mutableLongStateOf(-1L) }
+    var panel by remember(r) { mutableStateOf("") }
+    LaunchedEffect(r, tono, velocidad) { r.fijarVelocidadTono(velocidad, tono) }
+    LaunchedEffect(r, metro) { r.metronomo = metro }
+    LaunchedEffect(r, bucleA, bucleB) { r.bucleA = bucleA; r.bucleB = bucleB }
+    var pestana by rememberSaveable(id) { mutableIntStateOf(0) }
+    val pestanas = listOf("🎛 Mezcla", "🎸 Acordes", "🎤 Letra", "📊 Frecuencias", "✨ MSEB", "💾 Guardar", "💿 MQA")
 
-        // --- Reproductor ---
-        Card(colors = CardDefaults.cardColors(containerColor = Superficie), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(62.dp).clip(CircleShape).background(Violeta)
-                            .clickable { if (sonando) Motor.pausar() else Motor.reproducir() },
-                        contentAlignment = Alignment.Center,
-                    ) { Canvas(Modifier.size(62.dp)) { iconoPlay(sonando, Color.White) } }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        val mostrado = arrastre?.let { (it * r.frames).toLong() } ?: pos
-                        Text(
-                            "${minSeg(mostrado / 44100.0)} / ${minSeg(r.frames / 44100.0)}",
-                            color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                        Deslizador(
-                            valor = arrastre ?: (pos.toFloat() / r.frames), rango = 0f..1f, color = Turquesa,
-                            onCambio = { arrastre = it },
-                            onFin = { arrastre?.let { r.saltar((it * r.frames).toLong()) }; arrastre = null },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp, end = 12.dp)) {
+            TextButton(onClick = { salir() }) { Text("←", fontSize = 22.sp, color = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(r.cancion.titulo, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val a = analisis
+                Text(
+                    when {
+                        a != null -> "${(a.bpm * velocidad).roundToInt()} BPM · ${Notas.tonalidad(a.tonica, a.mayor, tono)}"
+                        analizando -> "Detectando tempo, tonalidad y acordes… ${(avanceAnalisis * 100).toInt()} %"
+                        else -> ""
+                    }, color = Turquesa, fontSize = 12.sp, maxLines = 1,
+                )
+            }
+        }
+        ScrollableTabRow(selectedTabIndex = pestana, containerColor = Fondo, contentColor = Color.White, edgePadding = 8.dp) {
+            pestanas.forEachIndexed { i, t ->
+                Tab(selected = pestana == i, onClick = { pestana = i }, text = {
+                    Text(t, fontSize = 14.sp, fontWeight = if (pestana == i) FontWeight.Bold else FontWeight.Normal,
+                        color = if (pestana == i) Color.White else TextoSuave)
+                })
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(10.dp))
+            when (pestana) {
+                0 -> {
                     FilterChip(
                         selected = mezcla.original,
                         onClick = { Motor.cambiarMezcla { it.copy(original = !it.original) } },
                         label = { Text(if (mezcla.original) "Escuchando la ORIGINAL" else "Comparar con la original") },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Turquesa, selectedLabelColor = Color.Black),
                     )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (p in presets(r.cancion, mezcla.cantantes)) {
+                            FilterChip(selected = false, onClick = { Motor.cambiarMezcla { m -> p.aplicar(m) } }, label = { Text(p.nombre) })
+                        }
+                    }
+                    TarjetaIaMezcla(r.cancion)
+                    Spacer(Modifier.height(8.dp))
+                    Titulo("Instrumentos")
+                    Text("Interruptor: encender / apagar · S: escuchar solo esa", color = TextoSuave, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    SeccionVoces(r.cancion, mezcla, tarea)
+                    for (s in Pistas.ordenUi(r.cancion)) FilaPista(s, mezcla, niveles.value[s])
                 }
+                1 -> PanelAcordes(analisis, analizando, avanceAnalisis, pos, tono) { r.saltar(it) }
+                2 -> {
+                    val letra = remember(r.cancion.id, letraVersion) { Letras.leer(r.cancion.carpeta) }
+                    PanelLetra(r, letra, tarea, pos)
+                }
+                3 -> {
+                    Titulo("Frecuencias")
+                    Text("Lo que suena ahora, de los graves (izquierda) a los agudos (derecha)", color = TextoSuave, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Espectro(barras.value, { mezcla.bandaSuena(it) })
+                    EtiquetasFrecuencia()
+                    Spacer(Modifier.height(6.dp))
+                    for (b in 0 until Bandas.N) FilaBanda(b, mezcla)
+                }
+                4 -> {
+                    SeccionMseb(mezcla)
+                    Spacer(Modifier.height(12.dp))
+                    val expM = exportando
+                    if (expM != null) {
+                        Text("Guardando la canción… ${(expM * 100).toInt()} %", color = TextoSuave)
+                        LinearProgressIndicator(progress = { expM }, Modifier.fillMaxWidth(), color = Amarillo)
+                    } else {
+                        Button(
+                            onClick = { Motor.guardarConMseb() }, modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
+                        ) { Text(if (mezcla.msebOn) "💾 Guardar canción con MSEB" else "💾 Guardar canción (MSEB apagado)", fontWeight = FontWeight.Bold) }
+                        val formato = r.cancion.origen?.texto
+                        Text(
+                            (if (formato != null) "Mismo formato del original: $formato. " else "En el formato del archivo original (FLAC, M4A…). ") +
+                                "Con las pistas, bandas y MSEB que estás escuchando. Se guarda en Música/IsolateMusicFrequencies",
+                            color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                5 -> {
+                    Titulo("Guardar")
+                    Spacer(Modifier.height(6.dp))
+                    val exp = exportando
+                    if (exp != null) {
+                        Text("Guardando… ${(exp * 100).toInt()} %", color = TextoSuave)
+                        LinearProgressIndicator(progress = { exp }, Modifier.fillMaxWidth(), color = Turquesa)
+                    } else {
+                        var elegirFormato by remember { mutableStateOf(false) }
+                        val guardarWav = rememberLauncherForActivityResult(CrearEnDescargas("audio/wav")) { d ->
+                            if (d != null) Motor.exportarMezclaA(d, "wav")
+                        }
+                        val guardarFlac = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { d ->
+                            if (d != null) Motor.exportarMezclaA(d, "flac")
+                        }
+                        Button(
+                            onClick = { elegirFormato = !elegirFormato }, modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
+                        ) { Text("Guardar lo que estoy escuchando…", fontWeight = FontWeight.SemiBold) }
+                        if (elegirFormato) {
+                            Text("¿En qué formato? Después eliges dónde guardarla.", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                OutlinedButton(onClick = { elegirFormato = false; guardarFlac.launch(Motor.nombreMezcla("flac")) }, modifier = Modifier.weight(1f)) {
+                                    Text("FLAC 24 bits", color = Turquesa, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(onClick = { elegirFormato = false; guardarWav.launch(Motor.nombreMezcla("wav")) }, modifier = Modifier.weight(1f)) {
+                                    Text("WAV 16 bits", color = Color.White)
+                                }
+                            }
+                            Text("FLAC: sin pérdida y pesa como la mitad. WAV: lo abre cualquier programa.", color = TextoSuave, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = { Motor.exportarPistas() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Guardar las pistas por separado (WAV)")
+                        }
+                        Text("Las pistas por separado se guardan en Música/IsolateMusicFrequencies", color = TextoSuave, fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                else -> SeccionEspectros(id, exportando)
             }
+            Spacer(Modifier.height(24.dp))
         }
 
-        // --- Letra ---
-        Spacer(Modifier.height(10.dp))
-        val letra = remember(r.cancion.id, letraVersion) { Letras.leer(r.cancion.carpeta) }
-        PanelLetra(r, letra, tarea, pos)
-
-        // --- Atajos ---
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in presets(r.cancion, mezcla.cantantes)) {
-                FilterChip(
-                    selected = false,
-                    onClick = { Motor.cambiarMezcla { m -> p.aplicar(m) } },
-                    label = { Text(p.nombre) },
+        // ---- Reproductor fijo abajo (como Moises) ----
+        Surface(color = Superficie, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
+                val mostrado = arrastre?.let { (it * r.frames).toLong() } ?: pos
+                val a = analisis
+                if (a != null && a.acordes.isNotEmpty()) {
+                    val k = a.indiceEn(mostrado)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Notas.acorde(a.acordes[k].raiz, a.acordes[k].tipo, tono), color = Turquesa, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.width(12.dp))
+                        for (j in k + 1 until minOf(k + 5, a.acordes.size))
+                            Text(Notas.acorde(a.acordes[j].raiz, a.acordes[j].tipo, tono) + "   ", color = TextoSuave, fontSize = 15.sp)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(minSeg(mostrado / 44100.0), color = Color.White, fontSize = 12.sp)
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Deslizador(
+                            valor = arrastre ?: (pos.toFloat() / r.frames), rango = 0f..1f, color = Turquesa,
+                            onCambio = { arrastre = it },
+                            onFin = { arrastre?.let { r.saltar((it * r.frames).toLong()) }; arrastre = null },
+                        )
+                    }
+                    Text(minSeg(r.frames / 44100.0), color = TextoSuave, fontSize = 12.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    ControlChico("Tono", if (tono > 0) "+$tono" else "$tono", tono != 0) { panel = if (panel == "tono") "" else "tono" }
+                    ControlChico("Velocidad", "${(velocidad * 100).roundToInt()}%", velocidad != 1f) { panel = if (panel == "vel") "" else "vel" }
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape).background(Violeta)
+                            .clickable { if (sonando) Motor.pausar() else Motor.reproducir() },
+                        contentAlignment = Alignment.Center,
+                    ) { Canvas(Modifier.size(58.dp)) { iconoPlay(sonando, Color.White) } }
+                    ControlChico("Bucle", when { bucleB >= 0 -> "A·B"; bucleA >= 0 -> "A·?"; else -> "Off" }, bucleA >= 0) {
+                        val p = r.posicion()
+                        when {
+                            bucleA < 0 -> bucleA = p
+                            bucleB < 0 && p > bucleA + 22050 -> bucleB = p
+                            else -> { bucleA = -1L; bucleB = -1L }
+                        }
+                    }
+                    ControlChico("Metrónomo", if (metro) "On" else "Off", metro) { metro = !metro }
+                }
+                when (panel) {
+                    "tono" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        OutlinedButton(onClick = { if (tono > -6) tono-- }) { Text("−", fontSize = 18.sp) }
+                        Text("${if (tono > 0) "+" else ""}$tono semitonos", color = Color.White, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        OutlinedButton(onClick = { if (tono < 6) tono++ }) { Text("+", fontSize = 18.sp) }
+                        TextButton(onClick = { tono = 0 }) { Text("0", color = Turquesa) }
+                    }
+                    "vel" -> Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in listOf(0.5f, 0.6f, 0.7f, 0.75f, 0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.25f, 1.5f))
+                            FilterChip(
+                                selected = velocidad == v, onClick = { velocidad = v }, label = { Text("${(v * 100).roundToInt()}%") },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Turquesa, selectedLabelColor = Color.Black),
+                            )
+                    }
+                }
+                if (bucleA >= 0) Text(
+                    if (bucleB < 0) "Bucle: A en ${minSeg(bucleA / 44100.0)}. Toca \"Bucle\" donde quieras el final (B)."
+                    else "Repitiendo de ${minSeg(bucleA / 44100.0)} a ${minSeg(bucleB / 44100.0)}. Toca \"Bucle\" para quitarlo.",
+                    color = TextoSuave, fontSize = 11.sp,
                 )
             }
         }
-
-        // --- Instrumentos ---
-        Spacer(Modifier.height(8.dp))
-        Titulo("Instrumentos")
-        Text("Interruptor: encender / apagar · S: escuchar solo esa", color = TextoSuave, fontSize = 12.sp)
-        Spacer(Modifier.height(4.dp))
-        SeccionVoces(r.cancion, mezcla, tarea)
-        for (s in Pistas.ordenUi(r.cancion)) {
-            FilaPista(s, mezcla, niveles.value[s])
-        }
-
-        // --- Frecuencias ---
-        Spacer(Modifier.height(12.dp))
-        Titulo("Frecuencias")
-        Text("Lo que suena ahora, de los graves (izquierda) a los agudos (derecha)", color = TextoSuave, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Espectro(barras.value, { mezcla.bandaSuena(it) })
-        EtiquetasFrecuencia()
-        Spacer(Modifier.height(6.dp))
-        for (b in 0 until Bandas.N) FilaBanda(b, mezcla)
-
-        // --- Exportar ---
-        Spacer(Modifier.height(12.dp))
-        Titulo("Guardar")
-        Spacer(Modifier.height(6.dp))
-        val exp = exportando
-        if (exp != null) {
-            Text("Guardando… ${(exp * 100).toInt()} %", color = TextoSuave)
-            LinearProgressIndicator(progress = { exp }, Modifier.fillMaxWidth(), color = Turquesa)
-        } else {
-            // Guardar lo que estoy escuchando: elegir formato y luego dónde
-            var elegirFormato by remember { mutableStateOf(false) }
-            val guardarWav = rememberLauncherForActivityResult(CrearEnDescargas("audio/wav")) { d ->
-                if (d != null) Motor.exportarMezclaA(d, "wav")
-            }
-            val guardarFlac = rememberLauncherForActivityResult(CrearEnDescargas("audio/flac")) { d ->
-                if (d != null) Motor.exportarMezclaA(d, "flac")
-            }
-            Button(
-                onClick = { elegirFormato = !elegirFormato }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
-            ) { Text("Guardar lo que estoy escuchando…", fontWeight = FontWeight.SemiBold) }
-            if (elegirFormato) {
-                Text("¿En qué formato? Después eliges dónde guardarla.", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlinedButton(onClick = { elegirFormato = false; guardarFlac.launch(Motor.nombreMezcla("flac")) }, modifier = Modifier.weight(1f)) {
-                        Text("FLAC 24 bits", color = Turquesa, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(onClick = { elegirFormato = false; guardarWav.launch(Motor.nombreMezcla("wav")) }, modifier = Modifier.weight(1f)) {
-                        Text("WAV 16 bits", color = Color.White)
-                    }
-                }
-                Text("FLAC: sin pérdida y pesa como la mitad. WAV: lo abre cualquier programa.", color = TextoSuave, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            OutlinedButton(onClick = { Motor.exportarPistas() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Guardar las 6 pistas por separado (WAV)")
-            }
-            Text("Las pistas por separado se guardan en Música/IsolateMusicFrequencies", color = TextoSuave, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp))
-        }
-
-        // --- MSEB (última opción) ---
-        Spacer(Modifier.height(16.dp))
-        SeccionMseb(mezcla)
-
-        // --- Guardar la canción con MSEB, en el mismo formato del original ---
-        Spacer(Modifier.height(12.dp))
-        val expM = exportando
-        if (expM != null) {
-            Text("Guardando la canción… ${(expM * 100).toInt()} %", color = TextoSuave)
-            LinearProgressIndicator(progress = { expM }, Modifier.fillMaxWidth(), color = Amarillo)
-        } else {
-            Button(
-                onClick = { Motor.guardarConMseb() }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Color.Black),
-            ) { Text(if (mezcla.msebOn) "💾 Guardar canción con MSEB" else "💾 Guardar canción (MSEB apagado)", fontWeight = FontWeight.Bold) }
-            val formato = Motor.reproductor.collectAsState().value?.cancion?.origen?.texto
-            Text(
-                (if (formato != null) "Mismo formato del original: $formato. " else "En el formato del archivo original (FLAC, M4A…). ") +
-                    "Con las pistas, bandas y MSEB que estás escuchando. Se guarda en Música/IsolateMusicFrequencies",
-                color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-
-        // --- Espectro MQA vs sin MQA (lo último, abajo del todo) ---
-        Spacer(Modifier.height(16.dp))
-        SeccionEspectros(id, exportando)
-        Spacer(Modifier.height(32.dp))
     }
 }
 
@@ -1602,6 +1715,274 @@ private fun LeyendaColores(verde: String, rojo: String, gris: String) {
         )) Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 2.dp)) {
             Box(Modifier.padding(top = 3.dp).size(12.dp).background(col))
             Text("  $nombre: $texto", color = TextoSuave, fontSize = 12.sp)
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// v2.0: controles tipo Moises, acordes, Sonido del celular y "Más"
+// ----------------------------------------------------------------------
+
+@Composable
+private fun ControlChico(titulo: String, valor: String, activo: Boolean, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        Text(valor, color = if (activo) Turquesa else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(titulo, color = TextoSuave, fontSize = 11.sp)
+    }
+}
+
+/** Acordes como en Moises: el que suena, los que siguen y los compases (toca uno para ir ahí). */
+@Composable
+private fun PanelAcordes(a: Analisis?, analizando: Boolean, avance: Float, pos: Long, tono: Int, saltar: (Long) -> Unit) {
+    if (a == null) {
+        Text(if (analizando) "Detectando los acordes… ${(avance * 100).toInt()} %" else "No se pudieron detectar los acordes de esta canción.",
+            color = TextoSuave)
+        if (analizando) LinearProgressIndicator(progress = { avance }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Turquesa)
+        return
+    }
+    if (a.acordes.isEmpty()) { Text("No se encontraron acordes.", color = TextoSuave); return }
+    val k = a.indiceEn(pos)
+    Card(colors = CardDefaults.cardColors(containerColor = Superficie2), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ahora", color = TextoSuave, fontSize = 12.sp)
+                Text(Notas.acorde(a.acordes[k].raiz, a.acordes[k].tipo, tono), color = Turquesa, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Luego", color = TextoSuave, fontSize = 12.sp)
+                for (j in k + 1 until minOf(k + 3, a.acordes.size))
+                    Text(Notas.acorde(a.acordes[j].raiz, a.acordes[j].tipo, tono), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Tonalidad (IA): ${Notas.tonalidad(a.tonica, a.mayor, tono)} · ${(a.confianza * 100).roundToInt()} % segura · ${a.bpm.roundToInt()} BPM" +
+        (if (tono != 0) " · transpuesto ${if (tono > 0) "+" else ""}$tono" else ""), color = Color.White, fontSize = 14.sp)
+    Text("Detectados en tu celular con las pistas separadas (acordes mayores y menores). Al cambiar el tono, los acordes se transponen. " +
+        "Toca un pulso para ir ahí.", color = TextoSuave, fontSize = 12.sp)
+    Spacer(Modifier.height(10.dp))
+    Titulo("Compases")
+    val ps = a.pulsos
+    if (ps.isEmpty()) return
+    var actual = 0
+    for (i in ps.indices) if (ps[i] <= pos) actual = i
+    val inicio = a.primerFuerte % 4
+    val compasActual = if (actual < inicio) 0 else (actual - inicio) / 4
+    val desde = maxOf(0, compasActual - 2)
+    val totalCompases = (ps.size - inicio + 3) / 4
+    var ultimo = ""
+    for (c in desde until minOf(totalCompases, desde + 12)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${c + 1}", color = TextoSuave, fontSize = 11.sp, modifier = Modifier.width(30.dp))
+            for (q in 0 until 4) {
+                val i = inicio + c * 4 + q
+                val existe = i < ps.size
+                val nombre = if (existe) a.acordes[a.indiceEn(ps[i])].let { Notas.acorde(it.raiz, it.tipo, tono) } else ""
+                val mostrar = if (nombre != ultimo || q == 0) nombre else "·"
+                if (existe) ultimo = nombre
+                val activo = i == actual
+                Box(
+                    Modifier.weight(1f).padding(2.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (activo) Turquesa else Superficie)
+                        .clickable(enabled = existe) { saltar(ps[i]) }.padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(mostrar, color = if (activo) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+    Text("Compás ${compasActual + 1} de $totalCompases", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** "Sonido del celular": MSEB o sabor MQA para TODO lo que suena en el teléfono. */
+@Composable
+fun PantallaSonido() {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { SonidoGlobal.cargar(ctx) }
+    val e by SonidoGlobal.estado.collectAsState()
+    val pedirNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Sonido del celular", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text("Aplica el MSEB o el sabor MQA a todo lo que suena en el teléfono: Spotify, YouTube, HiBy, TikTok, juegos… " +
+            "Es una cosa o la otra. Sigue funcionando con la app cerrada (verás un aviso en las notificaciones para apagarlo).",
+            color = TextoSuave, fontSize = 14.sp)
+        Spacer(Modifier.height(12.dp))
+        for ((m, titulo, texto) in listOf(
+            Triple(SonidoGlobal.APAGADO, "Apagado", "El celular suena normal."),
+            Triple(SonidoGlobal.MSEB, "✨ MSEB", "Tu ecualizador MSEB (temperatura, bajos, grosor, voz, sobretonos, aire…) en todo el sonido."),
+            Triple(SonidoGlobal.MQA, "💿 Sabor MQA", "El filtro del renderizador MQA: suaviza un poco los agudos más altos, como suenan tus MQA."),
+        )) {
+            val sel = e.modo == m
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (sel) Violeta.copy(alpha = 0.35f) else Superficie),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable {
+                    if (m != SonidoGlobal.APAGADO && Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) pedirNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    SonidoGlobal.fijarModo(ctx, m)
+                },
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (sel) "◉" else "○", color = if (sel) Turquesa else TextoSuave, fontSize = 24.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(titulo, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 17.sp)
+                        Text(texto, color = TextoSuave, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        if (e.modo != SonidoGlobal.APAGADO) {
+            Text(
+                when (e.global) {
+                    true -> "✅ Activo en todo el celular."
+                    false -> "⚠️ Este celular no deja ecualizar la salida completa: se aplica en las apps que lo permiten " +
+                        "(${e.sesiones} ahora). Spotify, YouTube Music, HiBy y Poweramp sí lo permiten."
+                    null -> "Activando…"
+                }, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Titulo("Curva que se aplica")
+        GraficaCurva(e.curva)
+        if (e.modo == SonidoGlobal.MSEB) {
+            Spacer(Modifier.height(8.dp))
+            Titulo("MSEB para todo el celular")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                OutlinedButton(onClick = {
+                    val m = Motor.mezcla.value.mseb
+                    SonidoGlobal.fijarMseb(ctx, List(MsebInfo.N) { m[it] })
+                }, modifier = Modifier.weight(1f)) { Text("Copiar de mi canción", fontSize = 13.sp) }
+                OutlinedButton(onClick = { SonidoGlobal.fijarMseb(ctx, List(MsebInfo.N) { 0f }) }, modifier = Modifier.weight(1f)) {
+                    Text("Todo en 0", fontSize = 13.sp)
+                }
+            }
+            for (i in 0 until MsebInfo.N) {
+                if (i == MsebInfo.IMPULSO) continue
+                Text("${MsebInfo.TITULOS[i]}: ${e.mseb[i].roundToInt()}", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Deslizador(
+                    valor = e.mseb[i], rango = -100f..100f, color = Turquesa, centro = 0f,
+                    onCambio = { x -> SonidoGlobal.fijarMseb(ctx, e.mseb.toMutableList().also { it[i] = ((x / 5).roundToInt() * 5).toFloat() }) },
+                )
+            }
+            Text("Aquí va la parte de ecualizador del MSEB. La respuesta de impulso y el de-esser necesitan la canción entera, " +
+                "por eso solo están dentro de la app.", color = TextoSuave, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (e.modo == SonidoGlobal.MQA) {
+            Text("Es la respuesta del filtro del renderizador MQA (el de casi todos tus MQA), medida en la librería MQA: plano hasta " +
+                "unos 15 kHz y luego baja un poco, como tus MQA de 44,1 kHz. Lo que no se puede copiar con un ecualizador es cómo trata " +
+                "los ataques; para eso está \"Volver canción a tipo MQA\" en el menú MQA.", color = TextoSuave, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp))
+        }
+        Text("Ojo: si escuchas en esta app con el MSEB encendido y aquí también, se aplica dos veces.", color = TextoSuave,
+            fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun GraficaCurva(curva: List<Float>) {
+    val etiqueta = remember { android.graphics.Paint().apply { color = 0xFF9A9AA5.toInt(); textSize = 26f; isAntiAlias = true } }
+    Canvas(Modifier.fillMaxWidth().height(150.dp).padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Superficie)) {
+        val w = size.width; val h = size.height
+        val esc = 12f
+        fun y(d: Float) = h / 2 - d.coerceIn(-esc, esc) / esc * (h / 2 - 10f)
+        drawLine(Color(0xFF3A3E4C), androidx.compose.ui.geometry.Offset(0f, h / 2), androidx.compose.ui.geometry.Offset(w, h / 2), 2f)
+        for (f in listOf(100.0, 1000.0, 10000.0)) {
+            val x = frecAX(f) * w
+            drawLine(Color(0xFF2A2A33), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), 1.5f)
+            drawContext.canvas.nativeCanvas.drawText(if (f >= 1000) "${(f / 1000).toInt()}k" else "${f.toInt()}", x + 4, h - 6, etiqueta)
+        }
+        drawContext.canvas.nativeCanvas.drawText("+12 dB", 6f, 26f, etiqueta)
+        drawContext.canvas.nativeCanvas.drawText("−12 dB", 6f, h - 8, etiqueta)
+        val p = androidx.compose.ui.graphics.Path()
+        curva.forEachIndexed { i, d ->
+            val x = frecAX(SonidoGlobal.centros[i].toDouble()) * w
+            if (i == 0) p.moveTo(x, y(d)) else p.lineTo(x, y(d))
+        }
+        drawPath(p, Turquesa, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
+    }
+}
+
+/** "Más": la app, las IA que corren en el celular y cómo se usa. */
+@Composable
+fun PantallaAcerca() {
+    val ctx = LocalContext.current
+    val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { "" } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Más", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Text("Isolate Music Frequencies $version", color = TextoSuave, fontSize = 14.sp)
+        Spacer(Modifier.height(12.dp))
+        Titulo("Inteligencia artificial en tu celular")
+        for ((n, d) in listOf(
+            "HTDemucs 6 pistas (Meta)" to "Separa voz, batería, bajo, guitarra, piano y otros.",
+            "WeSpeaker ResNet34" to "Reconoce la voz de cada cantante (Cantante 1 y 2).",
+            "UVR MDX-Net Karaoke 2" to "Separa la voz principal de los coros.",
+            "Whisper small" to "Letra sincronizada rápida.",
+            "Whisper large-v3 turbo" to "\"Mejorar la letra\": casi perfecta.",
+        )) {
+            Card(colors = CardDefaults.cardColors(containerColor = Superficie), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(n, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(d, color = TextoSuave, fontSize = 13.sp)
+                }
+            }
+        }
+        Text("Además, sin IA: tempo (BPM), pulsos, tonalidad y acordes se calculan con las pistas separadas; el desdoble y el " +
+            "sabor MQA usan el decodificador y renderizador MQA reales. Todo sin internet.", color = TextoSuave, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        Titulo("Cómo practicar (como en Moises)")
+        Text("• Abre una canción separada: abajo tienes Tono (transponer ±6 semitonos), Velocidad (50–150 % sin cambiar el tono), " +
+            "Bucle A-B y Metrónomo sincronizado con la canción.\n" +
+            "• Pestaña Acordes: el acorde que suena, los siguientes y los compases.\n" +
+            "• Pestaña Mezcla: apaga o deja sola cada pista (karaoke, sin batería, solo bajo…).",
+            color = Color.White, fontSize = 13.sp)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** IA de mezcla: cuánto debe sonar la voz frente a los instrumentos y quién le tapa la presencia. */
+@Composable
+private fun TarjetaIaMezcla(c: Cancion) {
+    var res by remember(c.id) { mutableStateOf<IaMezcla.Resultado?>(null) }
+    var calculando by remember(c.id) { mutableStateOf(false) }
+    var error by remember(c.id) { mutableStateOf<String?>(null) }
+    val alcance = rememberCoroutineScope()
+    Card(colors = CardDefaults.cardColors(containerColor = Superficie2), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("🤖 IA de mezcla: la voz frente a los instrumentos", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+            Text("Escucha las pistas separadas: mide qué tan fuerte queda la voz frente al resto y qué instrumentos le tapan la " +
+                "presencia (1–4 kHz) mientras se canta, y te propone el balance con que suena más clara.", color = TextoSuave, fontSize = 12.sp)
+            val r0 = res
+            if (r0 == null) {
+                Button(
+                    onClick = {
+                        calculando = true; error = null
+                        alcance.launch {
+                            try { res = withContext(Dispatchers.Default) { IaMezcla.calcular(c) } } catch (e: Exception) { error = e.message }
+                            calculando = false
+                        }
+                    },
+                    enabled = !calculando, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violeta),
+                ) { Text(if (calculando) "Escuchando la canción…" else "Calcular la mejor mezcla", fontWeight = FontWeight.SemiBold) }
+                error?.let { Text(it, color = Color(0xFFFF4D6D), fontSize = 12.sp) }
+            } else {
+                Text(r0.texto, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Button(
+                        onClick = { Motor.cambiarMezcla { m -> m.copy(pistaVol = List(Pistas.N) { i -> IaMezcla.factor(r0, i).coerceIn(0f, 1.5f) }) } },
+                        modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Turquesa, contentColor = Color.Black),
+                    ) { Text("Aplicar", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { Motor.cambiarMezcla { m -> m.copy(pistaVol = List(Pistas.N) { 1f }) } }, modifier = Modifier.weight(1f)) {
+                        Text("Todo al 100 %")
+                    }
+                }
+            }
         }
     }
 }
