@@ -14,7 +14,10 @@ object Whisper {
     const val RAPIDO = "ggml-small-q8_0.bin"
     /** Preciso (large-v3-turbo, ~12 min), casi sin errores en la letra. */
     const val PRECISO = "ggml-large-v3-turbo-q5_0.bin"
-    init { System.loadLibrary(if (com.isolatemusic.frequencies.Equipo.armv82) "whisper_jni" else "whisper_jni_v8") }
+    init {
+        try { System.loadLibrary(if (com.isolatemusic.frequencies.Equipo.armv82) "whisper_jni" else "whisper_jni_v8") }
+        catch (_: UnsatisfiedLinkError) { System.loadLibrary("whisper_jni_v8") }
+    }
     external fun cargar(assets: AssetManager, ruta: String, dtw: Boolean): Long
     external fun liberar(ctx: Long)
     external fun progreso(): Int

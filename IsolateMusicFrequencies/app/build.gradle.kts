@@ -58,6 +58,22 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = false }
     }
+
+    // Una versión por equipo: "completa" (celulares), "fiio" (FiiO JM21: Snapdragon 680, 3–4 GB) y
+    // "hiby" (HiBy R5 Gen 1: Snapdragon 425, 2 GB, Android 8.1). El modelo de letra precisa (574 MB) solo va en
+    // completa y fiio (src/<versión>/assets); la librería Whisper ARMv8.2 no va en fiio ni hiby (sus procesadores no la usan).
+    flavorDimensions += "equipo"
+    productFlavors {
+        create("completa") { dimension = "equipo" }
+        create("fiio") { dimension = "equipo"; applicationIdSuffix = ".fiio"; versionNameSuffix = " FiiO JM21" }
+        create("hiby") { dimension = "equipo"; applicationIdSuffix = ".hiby"; versionNameSuffix = " HiBy R5" }
+    }
+}
+
+androidComponents {
+    onVariants { v ->
+        if (v.flavorName == "fiio" || v.flavorName == "hiby") v.packaging.jniLibs.excludes.add("**/libwhisper_jni.so")
+    }
 }
 
 dependencies {

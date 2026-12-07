@@ -253,7 +253,7 @@ object Motor {
                 refrescar()
                 _trabajo.value = Trabajo(titulo, "¡Listo!", 1f, inicio, 0, terminadoId = carpeta.name)
                 Log.i(TAG, "terminado en ${System.currentTimeMillis() - inicio} ms")
-                Biblioteca.buscar(app, carpeta.name)?.let { generarLetra(it, voz16) }
+                Biblioteca.buscar(app, carpeta.name)?.let { if (Equipo.letraAutomatica(app)) generarLetra(it, voz16) }
             } catch (e: Throwable) {
                 Log.e(TAG, "falló la separación", e)
                 carpeta.deleteRecursively()
@@ -328,7 +328,7 @@ object Motor {
                 _tarea.value = null
             }
             val v = voz16
-            if (v != null && !Letras.archivo(c.carpeta).exists()) generarLetra(c, v)
+            if (v != null && !Letras.archivo(c.carpeta).exists() && Equipo.letraAutomatica(app)) generarLetra(c, v)
         }
     }
 

@@ -28,7 +28,12 @@ object Equipo {
     }
 
     /** La letra precisa (large-v3 turbo, ~1 GB en memoria) solo con 4 GB de RAM o más. */
-    fun letraPrecisa(ctx: Context) = ramGb(ctx) >= 3.5
+    fun letraPrecisa(ctx: Context) = ramGb(ctx) >= 3.5 && tieneModelo(ctx, "ggml-large-v3-turbo-q5_0.bin")
+
+    /** Con menos de 2,5 GB (HiBy R5 Gen 1) la letra no se escribe sola al separar: se pide con el botón. */
+    fun letraAutomatica(ctx: Context) = ramGb(ctx) >= 2.5
+
+    private fun tieneModelo(ctx: Context, n: String) = try { ctx.assets.openFd(n).close(); true } catch (_: Exception) { false }
 
     /** Android 9 o más: "Sonido del celular" con 48 bandas; Android 8: ecualizador básico del sistema. */
     val sonidoCompleto: Boolean get() = Build.VERSION.SDK_INT >= 28
