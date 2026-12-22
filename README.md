@@ -16,7 +16,7 @@ La versión para HiBy R5 está en la [2.5.8](https://github.com/rolandramirez491
 
 ## Contenido
 
-La app tiene cuatro pestañas abajo: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA** y **⚙️ Más**.
+El menú de abajo tiene cinco opciones: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA**, **🎹 Crear música** y **⚙️ Más**.
 
 1. [Escuchar música](#1-escuchar-música)
 2. [Letra y traducción](#2-letra-y-traducción)
@@ -194,7 +194,7 @@ En **🎵 Canciones** está la tarjeta 📶. Dos equipos con la app en el mismo 
 
 > [!IMPORTANT]
 > **🎹 Es un estudio completo dentro del celular.**
-> Para entrar: pestaña **🎵 Canciones** (abajo) → botón **🎹 Crear música**.
+> Para entrar: toca **🎹 Crear música** en el menú de abajo. También está en **🎵 Canciones**.
 
 Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 14](#14-recrear-una-canción-y-aprender-a-tocarla).
 
@@ -317,10 +317,12 @@ Lo exportado queda en `Música/IsolateMusicFrequencies`.
 > [!TIP]
 > **🎓 La app saca la melodía, el bajo, los acordes y la batería de una canción, y la arma con sus propios instrumentos. El resultado es aproximado.**
 
-1. En el estudio, entra a **✨ Smart** → **🎧 Recrear una canción**.
-2. Elige una canción separada o cualquiera del teléfono. Si no está separada, la separa primero.
-3. Elige qué partes quieres sacar.
-4. Entra a **🎓 Aprender**:
+1. En el menú de abajo, toca **🎹 Crear música** y entra a la última pestaña, **🎓 Aprender**.
+2. Carga la canción:
+   - **🎵 Cualquier canción del teléfono** (o **🎵 Cargar canción**): primero la separa con la IA y tarda unos minutos.
+   - **🎚 Canción ya separada:** es más rápido.
+3. Elige qué partes quieres sacar y toca **Recrear**. Al terminar, la lección aparece ahí mismo.
+4. Aprende a tocarla:
    - **👀 Mirar y escuchar** te muestra las teclas.
    - **🎯 Practicar** espera a que toques cada nota y cuenta aciertos y errores.
    - **🔁 Repetir estos compases** sirve para las partes difíciles.
