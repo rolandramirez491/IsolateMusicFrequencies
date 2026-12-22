@@ -26,7 +26,7 @@ La app tiene cuatro pestañas abajo: **🎧 Reproductor**, **🎵 Canciones**, *
 6. [Separar una canción por instrumentos](#6-separar-una-canción-por-instrumentos)
 7. [Practicar con una canción separada](#7-practicar-con-una-canción-separada)
 8. [Espacialidad con audífonos](#8-espacialidad-con-audífonos)
-9. [Crear música](#9-crear-música)
+9. [Crear música](#9-crear-música): canción, batería, piano roll, pads, mezcla, ideas automáticas y exportar
 10. [Recrear una canción y aprender a tocarla](#10-recrear-una-canción-y-aprender-a-tocarla)
 11. [MQA](#11-mqa)
 12. [Sonido para todo el celular](#12-sonido-para-todo-el-celular)
@@ -149,33 +149,119 @@ Necesita una canción separada y audífonos. En la pantalla de la canción que s
 
 ## 9. Crear música
 
-Abre **🎵 Canciones** → **🎹 Crear música**. Se guarda solo al salir.
+Es un estudio completo dentro del celular. **Para entrar:** pestaña **🎵 Canciones** (abajo) → botón **🎹 Crear música**.
 
-**La forma más rápida de empezar**
+Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 10](#10-recrear-una-canción-y-aprender-a-tocarla).
 
-1. Entra a **✨ Smart** → **💡 Empezar una canción**.
-2. Elige un estilo: pop, rock, reguetón, trap, house, hip hop, cumbia, bachata, lo-fi o funk.
-3. La app arma batería, bajo, acordes, melodía y estructura. Cambia lo que quieras.
+### Tu primera canción en 5 pasos
 
-| Pestaña | Para qué sirve |
+1. Entra a **✨ Smart** → **💡 Empezar una canción** y elige un estilo. La app arma batería, bajo, acordes, melodía y estructura.
+2. Cambia el botón de arriba de **Patrón** a **Canción** y toca **▶** para oírla completa.
+3. Cambia lo que quieras en **🥁 Batería** y **🎹 Piano roll**.
+4. En **🎚 Mezcla**, ajusta los volúmenes y elige un **Master de un toque**.
+5. En **📁 Archivo**, expórtala.
+
+### La barra de arriba
+
+| Botón | Qué hace |
 |---|---|
-| **🎼 Canción** | Ordenar los patrones, cambiar tempo y compás, y grabar voz o instrumentos |
-| **🥁 Batería** | Tocar una casilla pone o quita un golpe; mantenerla cambia la fuerza. **Kit real** saca los sonidos de una canción separada |
-| **🎹 Piano roll** | Escribir y corregir notas. **Solo escala** evita notas fuera de tono |
-| **🎹 Tocar** | Tocar en vivo teclado y acordes. Con **⏺** activo se graba |
-| **🧩 Pads** | Tocar batería con los dedos, o recortar un sonido y repartirlo en 16 pads |
-| **🎚 Mezcla** | Volumen, ecualizador, efectos, automatización y **Master de un toque** |
-| **✨ Smart** | Batería, acordes, bajo y melodía automáticos, biblioteca de loops y asistente |
-| **📁 Archivo** | Abrir proyectos y exportar en WAV, M4A, FLAC o MIDI, completo o por pistas |
-| **🎓 Aprender** | Practicar las notas paso a paso |
+| **▶ / ⏹** | Reproduce o para |
+| **⏺** | Graba lo que tocas. En una pista de audio, graba el micrófono |
+| **BPM** | Cambia el tempo (de 50 a 200), el compás (4/4, 3/4 o 6/8) y el swing. **👆 Toca al ritmo** calcula el tempo con tus toques |
+| **↶ / ↷** | Deshace o rehace |
+| **🎵** | Metrónomo |
+| **Patrón / Canción** | Suena solo el patrón elegido o la canción entera |
 
-**Otras herramientas del estudio**
+### Pistas
 
-- **✨ ¿Cómo sigue mi canción?** escucha lo que llevas y propone acordes, melodía, bajo, ritmo o la parte que sigue.
-- **🎤 Afinar voz:** toca una toma grabada. Entre 40 y 60 % suena natural; 100 % da efecto robot.
+Cada instrumento va en su propia pista, debajo de la barra.
+
+- **＋ Pista** agrega una de batería, de audio (voz, guitarra real o pistas separadas) o de instrumento.
+- **Instrumentos:** piano, piano eléctrico, bajo, bajo 808, bajo sinte, sinte lead, pad, cuerdas, órgano, guitarra, campanas, metales, flauta, pluck y sampler.
+- **Mantén oprimida una pista** para cambiarle el nombre, el instrumento o el kit, moverla, duplicarla o borrarla.
+
+### 🎼 Canción
+
+Aquí se arma el orden de la canción.
+
+- **Patrones:** son las partes (intro, estrofa, coro…). Toca uno para elegirlo; si la música está sonando, entra cuando termina el actual. Mantenlo oprimido para cambiar el nombre y los compases, duplicarlo o borrarlo.
+- **Orden:** toca **+ patrón** para sumarlo al final. Toca un bloque para escuchar desde ahí y mantenlo oprimido para quitarlo.
+- **Grabar tu voz o un instrumento:** agrega una pista de audio, elígela y toca **⏺**. La grabación aparece en la **línea de tiempo**.
+- **Editar una grabación:** tócala para moverla, recortarla, dividirla, duplicarla, cambiarle el volumen o ponerle fundidos. También puedes cambiarle el tono y la velocidad, **afinar la voz** o mandarla al sampler.
+
+> En **🎤 Afinar voz**, entre 40 y 60 % suena natural; 100 % da efecto robot. Corrige hacia la tonalidad del proyecto, así que elígela antes en **✨ Smart**.
+
+### 🥁 Batería
+
+- Toca una casilla para poner o quitar un golpe. Mantenla oprimida para cambiar la fuerza.
+- Toca el nombre de un sonido para oírlo. Hay bombo, caja, aplauso, hats, toms, aro, platillo, 808, shaker y cencerro.
+- **Kits:** Acústico, Electrónico, Trap 808, Lo-fi y Reggaetón. Se cambian manteniendo oprimida la pista.
+- **🥁 Kit real de una canción** saca los golpes de la batería de una canción separada.
+- **📋 Copiar** y **📥 Pegar** llevan el ritmo a otro patrón.
+
+### 🎹 Piano roll
+
+Sirve para escribir y corregir notas.
+
+- Toca un espacio vacío para poner una nota; toca una nota para borrarla.
+- Arrastra una nota para moverla, o su borde derecho para alargarla.
+- **Largo** elige la duración, de 1/16 a un compás.
+- **Solo escala** evita notas fuera de tono.
+- **+8va / −8va** suben o bajan una octava, y **Cuantizar 1/8** cuadra las notas con el ritmo.
+- También hay fuerza, zoom, copiar, pegar y borrar.
+
+### 🎹 Tocar
+
+Toca en vivo la pista elegida, con teclado o con batería.
+
+- **Acordes de un toque**, siempre en la tonalidad de la canción: tríada, séptima o arpegio.
+- **◀ Oct / Oct ▶** cambian la octava.
+- Con **⏺** activo, lo que toques queda grabado.
+- Puedes conectar un **teclado MIDI** por USB o Bluetooth.
+
+### 🧩 Pads
+
+- **Batería:** toca con los dedos y graba con **⏺**.
+- **Sampler:** trae un sonido del teléfono, de una canción separada o de una grabación tuya, y recórtalo. Puedes repartirlo en **16 trozos** o tocarlo como un instrumento en **modo melódico**.
+
+### 🎚 Mezcla
+
+Cada pista tiene su canal:
+
+- **M** la calla, **S** la deja sola, y hay volumen y paneo (izquierda o derecha).
+- **Ecualizador:** graves, medios (con frecuencia y ancho) y agudos.
+- **Efectos:** filtro, compresor, distorsión, chorus, puerta de ruido, bombeo con el bombo, robot, reverb y delay.
+- **📈 Automatización:** dibuja con el dedo cómo cambia el volumen o el filtro a lo largo de la canción.
+- **MASTER → Master de un toque:** Equilibrado, Fuerte, Suave, Cálido o Sin master. El limitador siempre está activo para que no sature.
+
+### ✨ Smart
+
+La app te ayuda a componer:
+
+| Herramienta | Qué hace |
+|---|---|
+| **💡 Empezar una canción** | Crea una idea completa en pop, rock, reguetón, trap, house, hip hop, cumbia, bachata, lo-fi o funk. Antes guarda tu proyecto actual |
+| **🎼 Tonalidad** | Elige la nota y la escala: mayor, menor, menor armónica, dórica, mixolidia, pentatónicas, blues o frigia |
+| **🥁 Batería que toca sola** | Pone un ritmo del estilo que elijas, con 5 niveles de intensidad |
+| **🎹 Acordes y bajo automáticos** | Pone una progresión y un bajo que la sigue. **Melodía 🎲** inventa una melodía |
+| **📚 Biblioteca de loops** | Loops de batería, acordes y bajo. También guarda los tuyos en **⭐ Míos** |
+| **🎚 Loop de audio** | Corta un pedazo de una canción separada y lo ajusta a tu tempo |
+| **🎚 Producir encima de una canción separada** | Trae su voz, batería o bajo a tu proyecto y detecta el tempo y la tonalidad |
+| **✨ ¿Cómo sigue mi canción?** | Escucha lo que llevas y propone acordes, melodía, bajo, ritmo o la parte que sigue. **▶ Oír** la prueba, **✓ Usar** la agrega y **🎲 Otras ideas** cambia las propuestas |
+| **🎧 Recrear una canción** | Pasa una canción a notas para aprenderla ([punto 10](#10-recrear-una-canción-y-aprender-a-tocarla)) |
+
+### 📁 Archivo
+
+- **Proyecto:** cambia el nombre, guarda, crea uno nuevo o abre otro en **Mis proyectos**. También se guarda solo al salir.
+- **Exportar:**
+  - **WAV:** la canción completa o cada pista por separado.
+  - **M4A:** liviano, para WhatsApp y redes.
+  - **FLAC:** sin pérdida, completo o por pistas.
+  - **MIDI:** las notas, para abrirlas en FL Studio, Ableton y otros programas.
 - **🎸 Afinador:** para guitarra, bajo o voz.
-- **⏱ Calibrar grabación:** hazlo una vez, sin audífonos, para que lo que grabes quede a tiempo.
-- **🎹 Teclado MIDI:** conéctalo por USB o Bluetooth y toca la pista elegida.
+- **⏱ Calibrar grabación:** hazlo una vez, sin audífonos y con volumen, para que lo que grabes quede a tiempo.
+
+Lo exportado queda en `Música/IsolateMusicFrequencies`.
 
 ## 10. Recrear una canción y aprender a tocarla
 
