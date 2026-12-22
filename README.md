@@ -26,12 +26,18 @@ La app tiene cuatro pestañas abajo: **🎧 Reproductor**, **🎵 Canciones**, *
 6. [Separar una canción por instrumentos](#6-separar-una-canción-por-instrumentos)
 7. [Practicar con una canción separada](#7-practicar-con-una-canción-separada)
 8. [Espacialidad con audífonos](#8-espacialidad-con-audífonos)
-9. [Crear música](#9-crear-música): canción, batería, piano roll, pads, mezcla, ideas automáticas y exportar
-10. [Recrear una canción y aprender a tocarla](#10-recrear-una-canción-y-aprender-a-tocarla)
-11. [MQA](#11-mqa)
-12. [Sonido para todo el celular](#12-sonido-para-todo-el-celular)
-13. [Pasar canciones a otro equipo](#13-pasar-canciones-a-otro-equipo)
-14. [Preguntas frecuentes](#14-preguntas-frecuentes)
+9. [MQA](#9-mqa)
+10. [Sonido para todo el celular](#10-sonido-para-todo-el-celular)
+11. [Pasar canciones a otro equipo](#11-pasar-canciones-a-otro-equipo)
+12. [Preguntas frecuentes](#12-preguntas-frecuentes)
+
+> [!IMPORTANT]
+> # 🎹 [Crear música](#13-crear-música)
+> Haz tus propias canciones: batería, piano roll, instrumentos, voz, mezcla, ideas automáticas y exportar.
+
+> [!TIP]
+> # 🎓 [Recrear una canción y aprender a tocarla](#14-recrear-una-canción-y-aprender-a-tocarla)
+> Pasa cualquier canción a notas y practícala paso a paso.
 
 ---
 
@@ -147,11 +153,50 @@ Necesita una canción separada y audífonos. En la pantalla de la canción que s
 - **🌀 Híper:** los instrumentos giran alrededor de la voz.
 - **✋ Tuya:** arrastra cada ícono a donde quieras.
 
-## 9. Crear música
+## 9. MQA
 
-Es un estudio completo dentro del celular. **Para entrar:** pestaña **🎵 Canciones** (abajo) → botón **🎹 Crear música**.
+Un MQA es un FLAC que puede esconder adentro la calidad de un máster mejor.
 
-Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 10](#10-recrear-una-canción-y-aprender-a-tocarla).
+- **Escucharlo desdoblado sin guardar nada:** enciende **MQA al vuelo** en **⚙️ Más**. Déjalo apagado si tu equipo ya desdobla MQA solo, como el HiBy R5.
+- **Convertirlo:** en **💿 MQA**, toca **🎚️ Desdoblar MQA** y elige las canciones o toda la carpeta. Se guarda un FLAC de 24 bits, de unos 300 MB. Las que no esconden calidad se saltan.
+- **Elegir la frecuencia:** 176,4/192 kHz es el máximo recomendado para celular; 352,8/384 kHz es para un reproductor con DAC.
+- **Ver qué cambió:** toca el nombre de una canción desdoblada para ver las gráficas.
+- **🎧 Prueba a ciegas:** 10 rondas para saber si de verdad notas la diferencia.
+- **🎚️ Volver canción a tipo MQA:** aplica el filtro de MQA a cualquier canción. Cambia el carácter del sonido, pero no agrega calidad.
+
+## 10. Sonido para todo el celular
+
+En **🎧 Reproductor**, toca **🔴 En vivo** para aplicar **MSEB** o **Sabor MQA** a YouTube, Spotify y otras apps. Funciona uno a la vez y sigue con la app cerrada.
+
+Algunos celulares solo dejan ajustar las apps que lo permiten. Para ver las frecuencias en vivo, Android pide el permiso de micrófono; no se graba nada.
+
+## 11. Pasar canciones a otro equipo
+
+En **🎵 Canciones** está la tarjeta 📶. Dos equipos con la app en el mismo Wi-Fi se encuentran solos y copian las canciones separadas y los MQA desdoblados. Deja la app abierta en los dos hasta que termine.
+
+## 12. Preguntas frecuentes
+
+**¿Necesita internet?** No para separar, escribir la letra, traducirla ni crear música.
+
+**¿Se suben mis canciones a algún lado?** No. Se procesan en el celular.
+
+**¿Por qué no aparece la espacialidad?** Porque esa canción no está separada.
+
+**¿Por qué dice «Fundido» y no «Fundido DJ»?** Porque no hay una canción después en la cola o no se pudo preparar la mezcla.
+
+**¿Cuánto ocupa una canción separada?** Depende de la duración; varias pistas sin comprimir pueden ocupar cientos de MB.
+
+---
+
+<a name="9-crear-música"></a>
+
+# 13. Crear música
+
+> [!IMPORTANT]
+> **🎹 Es un estudio completo dentro del celular.**
+> Para entrar: pestaña **🎵 Canciones** (abajo) → botón **🎹 Crear música**.
+
+Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 14](#14-recrear-una-canción-y-aprender-a-tocarla).
 
 ### Tu primera canción en 5 pasos
 
@@ -248,7 +293,7 @@ La app te ayuda a componer:
 | **🎚 Loop de audio** | Corta un pedazo de una canción separada y lo ajusta a tu tempo |
 | **🎚 Producir encima de una canción separada** | Trae su voz, batería o bajo a tu proyecto y detecta el tempo y la tonalidad |
 | **✨ ¿Cómo sigue mi canción?** | Escucha lo que llevas y propone acordes, melodía, bajo, ritmo o la parte que sigue. **▶ Oír** la prueba, **✓ Usar** la agrega y **🎲 Otras ideas** cambia las propuestas |
-| **🎧 Recrear una canción** | Pasa una canción a notas para aprenderla ([punto 10](#10-recrear-una-canción-y-aprender-a-tocarla)) |
+| **🎧 Recrear una canción** | Pasa una canción a notas para aprenderla ([punto 14](#14-recrear-una-canción-y-aprender-a-tocarla)) |
 
 ### 📁 Archivo
 
@@ -263,9 +308,14 @@ La app te ayuda a componer:
 
 Lo exportado queda en `Música/IsolateMusicFrequencies`.
 
-## 10. Recrear una canción y aprender a tocarla
+---
 
-La app saca la melodía, el bajo, los acordes y la batería de una canción, y la arma con sus propios instrumentos. El resultado es **aproximado**.
+<a name="10-recrear-una-canción-y-aprender-a-tocarla"></a>
+
+# 14. Recrear una canción y aprender a tocarla
+
+> [!TIP]
+> **🎓 La app saca la melodía, el bajo, los acordes y la batería de una canción, y la arma con sus propios instrumentos. El resultado es aproximado.**
 
 1. En el estudio, entra a **✨ Smart** → **🎧 Recrear una canción**.
 2. Elige una canción separada o cualquiera del teléfono. Si no está separada, la separa primero.
@@ -274,39 +324,6 @@ La app saca la melodía, el bajo, los acordes y la batería de una canción, y l
    - **👀 Mirar y escuchar** te muestra las teclas.
    - **🎯 Practicar** espera a que toques cada nota y cuenta aciertos y errores.
    - **🔁 Repetir estos compases** sirve para las partes difíciles.
-
-## 11. MQA
-
-Un MQA es un FLAC que puede esconder adentro la calidad de un máster mejor.
-
-- **Escucharlo desdoblado sin guardar nada:** enciende **MQA al vuelo** en **⚙️ Más**. Déjalo apagado si tu equipo ya desdobla MQA solo, como el HiBy R5.
-- **Convertirlo:** en **💿 MQA**, toca **🎚️ Desdoblar MQA** y elige las canciones o toda la carpeta. Se guarda un FLAC de 24 bits, de unos 300 MB. Las que no esconden calidad se saltan.
-- **Elegir la frecuencia:** 176,4/192 kHz es el máximo recomendado para celular; 352,8/384 kHz es para un reproductor con DAC.
-- **Ver qué cambió:** toca el nombre de una canción desdoblada para ver las gráficas.
-- **🎧 Prueba a ciegas:** 10 rondas para saber si de verdad notas la diferencia.
-- **🎚️ Volver canción a tipo MQA:** aplica el filtro de MQA a cualquier canción. Cambia el carácter del sonido, pero no agrega calidad.
-
-## 12. Sonido para todo el celular
-
-En **🎧 Reproductor**, toca **🔴 En vivo** para aplicar **MSEB** o **Sabor MQA** a YouTube, Spotify y otras apps. Funciona uno a la vez y sigue con la app cerrada.
-
-Algunos celulares solo dejan ajustar las apps que lo permiten. Para ver las frecuencias en vivo, Android pide el permiso de micrófono; no se graba nada.
-
-## 13. Pasar canciones a otro equipo
-
-En **🎵 Canciones** está la tarjeta 📶. Dos equipos con la app en el mismo Wi-Fi se encuentran solos y copian las canciones separadas y los MQA desdoblados. Deja la app abierta en los dos hasta que termine.
-
-## 14. Preguntas frecuentes
-
-**¿Necesita internet?** No para separar, escribir la letra, traducirla ni crear música.
-
-**¿Se suben mis canciones a algún lado?** No. Se procesan en el celular.
-
-**¿Por qué no aparece la espacialidad?** Porque esa canción no está separada.
-
-**¿Por qué dice «Fundido» y no «Fundido DJ»?** Porque no hay una canción después en la cola o no se pudo preparar la mezcla.
-
-**¿Cuánto ocupa una canción separada?** Depende de la duración; varias pistas sin comprimir pueden ocupar cientos de MB.
 
 ---
 
