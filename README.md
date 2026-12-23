@@ -1,6 +1,6 @@
 # Isolate Music Frequencies
 
-App para Android que **reproduce tu música, la separa por instrumentos y te deja crear canciones nuevas**. La inteligencia artificial corre dentro del celular, sin internet.
+App para Android que **reproduce tu música, la separa por instrumentos, te deja mezclar como DJ y crear canciones nuevas**. La inteligencia artificial corre dentro del celular, sin internet.
 
 ## ⬇️ Descargar e instalar
 
@@ -16,7 +16,7 @@ La versión para HiBy R5 está en la [2.5.8](https://github.com/rolandramirez491
 
 ## Contenido
 
-El menú de abajo tiene cinco opciones: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA**, **🎹 Crear música** y **⚙️ Más**.
+El menú de abajo tiene seis opciones: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA**, **🎹 Crear música**, **🎛 DJ** y **⚙️ Más**.
 
 1. [Escuchar música](#1-escuchar-música)
 2. [Letra y traducción](#2-letra-y-traducción)
@@ -31,9 +31,13 @@ El menú de abajo tiene cinco opciones: **🎧 Reproductor**, **🎵 Canciones**
 11. [Pasar canciones a otro equipo](#11-pasar-canciones-a-otro-equipo)
 12. [Preguntas frecuentes](#12-preguntas-frecuentes)
 
+> [!NOTE]
+> # 🎛 [Modo DJ](#15-modo-dj)
+> Dos platos, mezcla por instrumentos, loops, efectos y controlador por USB.
+
 > [!IMPORTANT]
 > # 🎹 [Crear música](#13-crear-música)
-> Haz tus propias canciones: batería, piano roll, instrumentos, voz, mezcla, ideas automáticas y exportar.
+> Haz tus propias canciones: batería, piano roll, instrumentos, voz, rejilla en vivo, Launchpad, mezcla, ideas automáticas y exportar.
 
 > [!TIP]
 > # 🎓 [Recrear una canción y aprender a tocarla](#14-recrear-una-canción-y-aprender-a-tocarla)
@@ -196,7 +200,7 @@ En **🎵 Canciones** está la tarjeta 📶. Dos equipos con la app en el mismo 
 > **🎹 Es un estudio completo dentro del celular.**
 > Para entrar: toca **🎹 Crear música** en el menú de abajo. También está en **🎵 Canciones**.
 
-Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 14](#14-recrear-una-canción-y-aprender-a-tocarla).
+Adentro hay once pestañas: [🎼 Canción](#-canción) · [▦ Rejilla](#-rejilla) · [🟩 Launchpad](#-launchpad) · [🥁 Batería](#-batería) · [🎹 Piano roll](#-piano-roll) · [🎹 Tocar](#-tocar) · [🧩 Pads](#-pads) · [🎚 Mezcla](#-mezcla) · [✨ Smart](#-smart) · [📁 Archivo](#-archivo) · 🎓 Aprender, que se explica en el [punto 14](#14-recrear-una-canción-y-aprender-a-tocarla).
 
 ### Tu primera canción en 5 pasos
 
@@ -212,7 +216,8 @@ Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-ba
 |---|---|
 | **▶ / ⏹** | Reproduce o para |
 | **⏺** | Graba lo que tocas. En una pista de audio, graba el micrófono |
-| **BPM** | Cambia el tempo (de 50 a 200), el compás (4/4, 3/4 o 6/8) y el swing. **👆 Toca al ritmo** calcula el tempo con tus toques |
+| **🎙⚙** | Opciones de grabación: cuenta previa, oírte mientras grabas, varias tomas o corregir solo un tramo |
+| **BPM** | Cambia el tempo (de 50 a 200), el compás (4/4, 3/4 o 6/8) y el swing. **👆 Toca al ritmo** calcula el tempo con tus toques. **＋ Cambio de tempo** hace que la canción acelere o frene en el compás que quieras; el audio se estira solo |
 | **↶ / ↷** | Deshace o rehace |
 | **🎵** | Metrónomo |
 | **Patrón / Canción** | Suena solo el patrón elegido o la canción entera |
@@ -222,27 +227,54 @@ Adentro hay nueve pestañas: [🎼 Canción](#-canción) · [🥁 Batería](#-ba
 Cada instrumento va en su propia pista, debajo de la barra.
 
 - **＋ Pista** agrega una de batería, de audio (voz, guitarra real o pistas separadas) o de instrumento.
-- **Instrumentos:** piano, piano eléctrico, bajo, bajo 808, bajo sinte, sinte lead, pad, cuerdas, órgano, guitarra, campanas, metales, flauta, pluck y sampler.
+- **Instrumentos:** piano, piano eléctrico, bajo, bajo 808, bajo sinte, sinte lead, pad, cuerdas, órgano, guitarra, campanas, metales, flauta, pluck, sampler, FM de 4, tabla de ondas, cuerda viva, láminas y cuerpos, granos y percusión sintética.
 - **Mantén oprimida una pista** para cambiarle el nombre, el instrumento o el kit, moverla, duplicarla o borrarla.
 
 ### 🎼 Canción
 
 Aquí se arma el orden de la canción.
 
-- **Patrones:** son las partes (intro, estrofa, coro…). Toca uno para elegirlo; si la música está sonando, entra cuando termina el actual. Mantenlo oprimido para cambiar el nombre y los compases, duplicarlo o borrarlo.
+- **Patrones:** son las partes (intro, estrofa, coro…). Toca uno para elegirlo; si la música está sonando, entra cuando termina el actual. Mantenlo oprimido para cambiar el nombre y los compases, duplicarlo o borrarlo. Cada patrón puede tener **su propio compás** (3/4, 5/4, 7/8 y otros).
 - **Orden:** toca **+ patrón** para sumarlo al final. Toca un bloque para escuchar desde ahí y mantenlo oprimido para quitarlo.
 - **Grabar tu voz o un instrumento:** agrega una pista de audio, elígela y toca **⏺**. La grabación aparece en la **línea de tiempo**.
-- **Editar una grabación:** tócala para moverla, recortarla, dividirla, duplicarla, cambiarle el volumen o ponerle fundidos. También puedes cambiarle el tono y la velocidad, **afinar la voz** o mandarla al sampler.
+- **Editar una grabación:** tócala para elegirla y arrástrala para moverla. Con dos dedos haces zoom. Puedes cortarla, duplicarla, repetirla, normalizarla, invertirla, unir varias o hacer un fundido cruzado.
+- **Tomas:** si grabas en bucle, cada vuelta queda como una toma distinta y eliges la mejor de cada parte.
+- **✏️ Más… → 🎤 Voz:** afinar, corregir nota por nota, quitar ruido y respiraciones, duplicar la voz y crear armonías.
+- **✏️ Más… → 🥁 Ritmo:** detectar el tempo, llevar el audio al tempo de la canción, cuadrar los golpes y pasar una batería o una melodía a notas.
 
-> En **🎤 Afinar voz**, entre 40 y 60 % suena natural; 100 % da efecto robot. Corrige hacia la tonalidad del proyecto, así que elígela antes en **✨ Smart**.
+> Al afinar la voz, entre 40 y 60 % suena natural; 100 % da efecto robot. Corrige hacia la tonalidad del proyecto, así que elígela antes en **✨ Smart**.
+
+### ▦ Rejilla
+
+Sirve para tocar en vivo: cada fila es un patrón y cada columna, una pista.
+
+- Toca una celda para lanzarla; entra a tiempo y las demás pistas siguen sonando. Tócala otra vez para callarla.
+- Toca **▶** al comienzo de una fila para lanzarla completa.
+- **Entran cada** decide si las celdas entran en el siguiente compás, medio compás, tiempo o 1/16.
+- Mantén oprimida una celda para que, **al terminar**, lance otra sola. Mantén oprimida una fila para darle su propio tempo.
+- **➡ Pasar a la canción** convierte lo que tocaste en una canción que puedes editar.
+
+### 🟩 Launchpad
+
+Es una cuadrícula de 8×8 para tocar con los dedos. Si tienes un **Novation Launchpad, Launchpad S o Launchpad Mini** (los de luces rojas, verdes y ámbar), conéctalo por USB (OTG) y funciona igual desde el aparato. Los modelos MK2, MK3, X y Pro funcionan como teclado MIDI normal.
+
+Los botones redondos de arriba cambian de modo:
+
+| Modo | Para qué sirve |
+|---|---|
+| **Clips** | Lanzar las celdas de la rejilla; la columna derecha lanza filas completas |
+| **Tocar** | Tocar notas siempre dentro de la escala, o la batería. Oprime el modo otra vez para grabar |
+| **Pasos** | Escribir ritmos y melodías paso por paso |
+| **Mezcla** | Volumen, paneo, reverb, delay, parar, silenciar y solo de cada pista |
 
 ### 🥁 Batería
 
 - Toca una casilla para poner o quitar un golpe. Mantenla oprimida para cambiar la fuerza.
 - Toca el nombre de un sonido para oírlo. Hay bombo, caja, aplauso, hats, toms, aro, platillo, 808, shaker y cencerro.
-- **Kits:** Acústico, Electrónico, Trap 808, Lo-fi y Reggaetón. Se cambian manteniendo oprimida la pista.
+- **Kits:** Acústico, Electrónico, Trap 808, Lo-fi, Reggaetón y House.
 - **🥁 Kit real de una canción** saca los golpes de la batería de una canción separada.
 - **📋 Copiar** y **📥 Pegar** llevan el ritmo a otro patrón.
+- **✨ Herramientas** crea o cambia ritmos sola (mira el piano roll).
 
 ### 🎹 Piano roll
 
@@ -252,8 +284,10 @@ Sirve para escribir y corregir notas.
 - Arrastra una nota para moverla, o su borde derecho para alargarla.
 - **Largo** elige la duración, de 1/16 a un compás.
 - **Solo escala** evita notas fuera de tono.
-- **+8va / −8va** suben o bajan una octava, y **Cuantizar 1/8** cuadra las notas con el ritmo.
-- También hay fuerza, zoom, copiar, pegar y borrar.
+- **+8va / −8va** suben o bajan una octava, y **Cuantizar…** cuadra las notas con el ritmo.
+- También hay fuerza, zoom, copiar, pegar y borrar. Abajo puedes cambiar la fuerza, la probabilidad y las repeticiones de cada nota.
+- **🪤 Capturar lo que toqué** recupera lo que acabas de tocar aunque no estuvieras grabando.
+- **✨ Herramientas** tiene 21 ayudas. Unas cambian las notas que hay: arpegiar, picar, rasguear, humanizar, dar groove, invertir o llevar a la escala. Otras escriben notas nuevas: ritmos, melodías, acordes y golpes repartidos (**Euclides**). Oye el resultado y elige **Dejar así** o **Cancelar**.
 
 ### 🎹 Tocar
 
@@ -262,6 +296,11 @@ Toca en vivo la pista elegida, con teclado o con batería.
 - **Acordes de un toque**, siempre en la tonalidad de la canción: tríada, séptima o arpegio.
 - **◀ Oct / Oct ▶** cambian la octava.
 - Con **⏺** activo, lo que toques queda grabado.
+- **Arpegiador:** mantén un acorde y lo toca nota por nota, al tempo de la canción.
+- **🔒 Solo notas de la escala** evita las notas equivocadas.
+- **Efectos MIDI:** cambian las notas mientras tocas; por ejemplo, una sola tecla puede sonar como un acorde o hacer eco.
+- **🎛 Editar el sintetizador** o **🎛 Perillas y sonidos** (según el instrumento) cambia el sonido a tu gusto.
+- **🍰 Capas:** suma hasta 7 sonidos más a la misma pista, juntos, por turnos o al azar.
 - Puedes conectar un **teclado MIDI** por USB o Bluetooth.
 
 ### 🧩 Pads
@@ -275,9 +314,15 @@ Cada pista tiene su canal:
 
 - **M** la calla, **S** la deja sola, y hay volumen y paneo (izquierda o derecha).
 - **Ecualizador:** graves, medios (con frecuencia y ancho) y agudos.
-- **Efectos:** filtro, compresor, distorsión, chorus, puerta de ruido, bombeo con el bombo, robot, reverb y delay.
+- **＋ Efectos:** cerca de 50 efectos y hasta 12 por pista, en el orden que quieras. Hay de tono, dinámica, espacio, movimiento, color y saturación: ecualizador, compresor, afinar voz en vivo, vocoder, reverb, eco, chorus, amplificador, looper, vinilo y muchos más.
+- **📚 Cadenas:** conjuntos de efectos ya armados. También puedes guardar los tuyos.
+- **🧬 Parte y movimiento** (dentro de cada efecto): aplícalo solo a los graves, los medios, los agudos, el centro o los lados, y haz que una perilla se mueva sola al ritmo, por pasos dibujados o con el volumen.
+- **🎚 Macros:** ocho controles libres que pueden mover lo que les asignes.
+- **🎛 Asignar controlador:** conecta un controlador MIDI, elige algo de la lista y mueve la perilla o el botón que lo va a manejar.
+- **＋ Bus:** agrupa pistas para ponerles los mismos efectos.
+- **🎧 DJ:** filtro, repetición y freno de disco sobre toda la canción.
 - **📈 Automatización:** dibuja con el dedo cómo cambia el volumen o el filtro a lo largo de la canción.
-- **MASTER → Master de un toque:** Equilibrado, Fuerte, Suave, Cálido o Sin master. El limitador siempre está activo para que no sature.
+- **Máster → Máster de un toque:** deja la canción lista para compartir. Puedes comparar antes y después y ver el volumen en LUFS. El limitador siempre está activo para que no sature.
 
 ### ✨ Smart
 
@@ -293,16 +338,19 @@ La app te ayuda a componer:
 | **🎚 Loop de audio** | Corta un pedazo de una canción separada y lo ajusta a tu tempo |
 | **🎚 Producir encima de una canción separada** | Trae su voz, batería o bajo a tu proyecto y detecta el tempo y la tonalidad |
 | **✨ ¿Cómo sigue mi canción?** | Escucha lo que llevas y propone acordes, melodía, bajo, ritmo o la parte que sigue. **▶ Oír** la prueba, **✓ Usar** la agrega y **🎲 Otras ideas** cambia las propuestas |
+| **🧑‍🎤 Músicos que te acompañan** | Un baterista, un bajista y un tecladista que siguen tus acordes |
 | **🎧 Recrear una canción** | Pasa una canción a notas para aprenderla ([punto 14](#14-recrear-una-canción-y-aprender-a-tocarla)) |
 
 ### 📁 Archivo
 
 - **Proyecto:** cambia el nombre, guarda, crea uno nuevo o abre otro en **Mis proyectos**. También se guarda solo al salir.
 - **Exportar:**
-  - **WAV:** la canción completa o cada pista por separado.
-  - **M4A:** liviano, para WhatsApp y redes.
-  - **FLAC:** sin pérdida, completo o por pistas.
-  - **MIDI:** las notas, para abrirlas en FL Studio, Ableton y otros programas.
+  - **WAV o FLAC:** sin pérdida.
+  - **MP3 o M4A:** livianos, para WhatsApp y redes.
+  - **Cada pista (stems):** un archivo por instrumento.
+  - **🎼 MIDI:** las notas, para abrirlas en FL Studio, Ableton y otros programas.
+  - **Volumen final:** déjalo como suena o ajústalo al que piden las plataformas.
+- **Copias:** se guarda una cada 5 minutos de trabajo. **💾 Guardar copia** hace un solo archivo `.isoproj` con todo, y **📤 Mandar a alguien** lo comparte con otra persona que tenga la app.
 - **🎸 Afinador:** para guitarra, bajo o voz.
 - **⏱ Calibrar grabación:** hazlo una vez, sin audífonos y con volumen, para que lo que grabes quede a tiempo.
 
@@ -326,6 +374,41 @@ Lo exportado queda en `Música/IsolateMusicFrequencies`.
    - **👀 Mirar y escuchar** te muestra las teclas.
    - **🎯 Practicar** espera a que toques cada nota y cuenta aciertos y errores.
    - **🔁 Repetir estos compases** sirve para las partes difíciles.
+
+---
+
+# 15. Modo DJ
+
+> [!NOTE]
+> **🎛 Dos platos para mezclar con el dedo o con un controlador.**
+> Para entrar: toca **🎛 DJ** en el menú de abajo.
+
+### Tu primera mezcla
+
+1. Toca **➕ Poner canción** en el plato **A** y elige una. Haz lo mismo en el **B**.
+2. Toca **▶** en el plato A.
+3. Toca **SYNC** en el B para igualar los tempos, y luego **▶**.
+4. Mueve despacio el **crossfader** (la barra de abajo) de A hacia B.
+
+En la lista, **Separadas** muestra las canciones con instrumentos separados, con sus BPM y su tono. En verde salen las que combinan con la que está sonando. **Todo el celular** muestra el resto; esas se mezclan por graves, medios y agudos.
+
+| Pestaña | Para qué sirve |
+|---|---|
+| **🎻 Instrumentos** | Bajar o apagar la voz, la batería, el bajo y los demás en cada plato. **⇄** pasa un instrumento de un plato al otro |
+| **🎚 Mezcla** | Volumen, ganancia, ecualizador, filtro y escucha previa con audífonos |
+| **🔁 Loops** | Repetir un pedazo, saltar y guardar 4 marcas por canción |
+| **✨ Efectos** | Eco, flanger, filtro, balance, scratch y tono fijo |
+
+- **Disco:** gíralo con el dedo para adelantar, atrasar o hacer scratch.
+- **CUE:** en pausa, guarda ese punto como salida; sonando, vuelve a él y para.
+- **⏺ Grabar:** guarda la mezcla en FLAC, en `Música/IsolateMusicFrequencies`.
+- **Audífonos y parlante a la vez:** **🎧 Audífono en un oído**, con un cable en Y, manda la escucha previa a un lado y la mezcla al otro.
+
+### Conectar un controlador
+
+1. Conéctalo al celular por USB (OTG) y entra a **🎛 DJ**.
+2. El **iCON iDJ** ya viene con sus controles asignados.
+3. Con otro controlador MIDI, toca el botón del controlador arriba, luego **Asignar** en cada función, y mueve el control que quieras usar.
 
 ---
 
