@@ -4,7 +4,7 @@ App para Android que **reproduce tu música, la separa por instrumentos, te deja
 
 ## ⬇️ Descargar e instalar
 
-**[Descargar IsolateMusicFrequencies.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies.apk)** (unos 660 MB, porque trae los modelos de IA adentro)
+**[Descargar IsolateMusicFrequencies.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies.apk)** (unos 1,1 GB, porque trae los modelos de IA adentro)
 
 1. Abre el enlace desde el celular y espera a que termine la descarga.
 2. Abre el archivo y, si Android lo pide, permite instalar apps de origen desconocido.
@@ -16,7 +16,7 @@ La versión para HiBy R5 está en la [2.5.8](https://github.com/rolandramirez491
 
 ## Contenido
 
-El menú de abajo tiene seis opciones: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA**, **🎹 Crear música**, **🎛 DJ** y **⚙️ Más**.
+El menú de abajo tiene siete opciones: **🎧 Reproductor**, **🎵 Canciones**, **💿 MQA**, **🎹 Crear música**, **🎛 DJ**, **🎬 DJ Video** y **⚙️ Más**.
 
 1. [Escuchar música](#1-escuchar-música)
 2. [Letra y traducción](#2-letra-y-traducción)
@@ -31,13 +31,19 @@ El menú de abajo tiene seis opciones: **🎧 Reproductor**, **🎵 Canciones**,
 11. [Pasar canciones a otro equipo](#11-pasar-canciones-a-otro-equipo)
 12. [Preguntas frecuentes](#12-preguntas-frecuentes)
 
+También: [Cancelación de ruido con audífonos de cable](#cancelación-de-ruido-con-audífonos-de-cable).
+
 > [!NOTE]
 > # 🎛 [Modo DJ](#15-modo-dj)
-> Dos platos, mezcla por instrumentos, loops, efectos y controlador por USB.
+> Dos platos, mezcla por instrumentos, loops, efectos, pads, sampler, mezcla automática y controlador por USB.
+
+> [!NOTE]
+> # 🎬 [DJ Video](#16-dj-video)
+> Mezcla dos videos al ritmo, con transiciones, efectos, textos y grabación.
 
 > [!IMPORTANT]
 > # 🎹 [Crear música](#13-crear-música)
-> Haz tus propias canciones: batería, piano roll, instrumentos, voz, rejilla en vivo, Launchpad, mezcla, ideas automáticas y exportar.
+> Haz tus propias canciones: 36 sintetizadores, batería, piano roll, voz con autotune, rejilla en vivo, Launchpad, mezcla, una IA que continúa tu canción y exportar.
 
 > [!TIP]
 > # 🎓 [Recrear una canción y aprender a tocarla](#14-recrear-una-canción-y-aprender-a-tocarla)
@@ -174,6 +180,16 @@ En **🎧 Reproductor**, toca **🔴 En vivo** para aplicar **MSEB** o **Sabor M
 
 Algunos celulares solo dejan ajustar las apps que lo permiten. Para ver las frecuencias en vivo, Android pide el permiso de micrófono; no se graba nada.
 
+## Cancelación de ruido con audífonos de cable
+
+Es el botón pequeño de arriba a la derecha, en todas las pantallas. **Solo funciona con audífonos de cable conectados al celular**; por Bluetooth no.
+
+1. Conecta los audífonos, toca el botón y da permiso para el micrófono. No se graba ni se guarda nada.
+2. Toca **Medir**: tapa el micrófono con la punta de un audífono y no lo muevas durante unos 20 segundos. Se hace una vez por cada audífono.
+3. Toca **Encender** y sube la **Fuerza** despacio, hasta donde menos oigas el zumbido.
+
+> Baja **zumbidos constantes y graves**: ventilador, aire acondicionado o motor. Las voces, los golpes y el ruido de la calle no se pueden quitar desde una app, porque el celular los oye tarde. Esta función es nueva y todavía está en prueba.
+
 ## 11. Pasar canciones a otro equipo
 
 En **🎵 Canciones** está la tarjeta 📶. Dos equipos con la app en el mismo Wi-Fi se encuentran solos y copian las canciones separadas y los MQA desdoblados. Deja la app abierta en los dos hasta que termine.
@@ -227,7 +243,10 @@ Adentro hay once pestañas: [🎼 Canción](#-canción) · [▦ Rejilla](#-rejil
 Cada instrumento va en su propia pista, debajo de la barra.
 
 - **＋ Pista** agrega una de batería, de audio (voz, guitarra real o pistas separadas) o de instrumento.
-- **Instrumentos:** piano, piano eléctrico, bajo, bajo 808, bajo sinte, sinte lead, pad, cuerdas, órgano, guitarra, campanas, metales, flauta, pluck, sampler, FM de 4, tabla de ondas, cuerda viva, láminas y cuerpos, granos y percusión sintética.
+- **Instrumentos:** piano, piano eléctrico, bajo, bajo 808, bajo sinte, sinte lead, pad, cuerdas, órgano, guitarra, campanas, metales, flauta, pluck, sampler y más. En total hay **36 sintetizadores**, cada uno con su manera de fabricar el sonido: analógico, FM, tabla de ondas, ácido, aditivo, cuerda viva, tubo de viento, órgano de ruedas, voz que canta, consola de 8 bits, naturaleza y otros.
+- **Banco de sonidos:** un instrumento que abre archivos `.sf2` o se arma con tus propios audios.
+- **🖼 Imagen a sonido** convierte una foto o un dibujo en sonido, y **🤖 Voz de robot** dice o canta lo que escribas. **⏺ Lo último que sonó** recupera el último minuto.
+- **📺 Visuales:** medidores y dibujos que se mueven con la música. En **🎬 Video** haces un `.mp4` de tu canción con esos dibujos.
 - **Mantén oprimida una pista** para cambiarle el nombre, el instrumento o el kit, moverla, duplicarla o borrarla.
 
 ### 🎼 Canción
@@ -285,9 +304,10 @@ Sirve para escribir y corregir notas.
 - **Largo** elige la duración, de 1/16 a un compás.
 - **Solo escala** evita notas fuera de tono.
 - **+8va / −8va** suben o bajan una octava, y **Cuantizar…** cuadra las notas con el ritmo.
+- **↗ Deslizar** hace que una nota llegue a la siguiente resbalando, sin volver a golpear.
 - También hay fuerza, zoom, copiar, pegar y borrar. Abajo puedes cambiar la fuerza, la probabilidad y las repeticiones de cada nota.
 - **🪤 Capturar lo que toqué** recupera lo que acabas de tocar aunque no estuvieras grabando.
-- **✨ Herramientas** tiene 21 ayudas. Unas cambian las notas que hay: arpegiar, picar, rasguear, humanizar, dar groove, invertir o llevar a la escala. Otras escriben notas nuevas: ritmos, melodías, acordes y golpes repartidos (**Euclides**). Oye el resultado y elige **Dejar así** o **Cancelar**.
+- **✨ Herramientas** tiene 23 ayudas. Unas cambian las notas que hay: arpegiar, picar, rasguear, humanizar, dar groove, invertir o llevar a la escala. Otras escriben notas nuevas: ritmos, melodías, acordes y golpes repartidos (**Euclides**). Oye el resultado y elige **Dejar así** o **Cancelar**.
 
 ### 🎹 Tocar
 
@@ -314,7 +334,7 @@ Cada pista tiene su canal:
 
 - **M** la calla, **S** la deja sola, y hay volumen y paneo (izquierda o derecha).
 - **Ecualizador:** graves, medios (con frecuencia y ancho) y agudos.
-- **＋ Efectos:** cerca de 50 efectos y hasta 12 por pista, en el orden que quieras. Hay de tono, dinámica, espacio, movimiento, color y saturación: ecualizador, compresor, afinar voz en vivo, vocoder, reverb, eco, chorus, amplificador, looper, vinilo y muchos más.
+- **＋ Efectos:** 72 efectos y hasta 12 por pista, en el orden que quieras. Hay de tono, dinámica, espacio, movimiento, color y saturación: ecualizador, compresor, afinar voz en vivo, vocoder, reverb, eco, chorus, amplificador, looper, vinilo y muchos más.
 - **📚 Cadenas:** conjuntos de efectos ya armados. También puedes guardar los tuyos.
 - **🧬 Parte y movimiento** (dentro de cada efecto): aplícalo solo a los graves, los medios, los agudos, el centro o los lados, y haz que una perilla se mueva sola al ritmo, por pasos dibujados o con el volumen.
 - **🎚 Macros:** ocho controles libres que pueden mover lo que les asignes.
@@ -340,6 +360,42 @@ La app te ayuda a componer:
 | **✨ ¿Cómo sigue mi canción?** | Escucha lo que llevas y propone acordes, melodía, bajo, ritmo o la parte que sigue. **▶ Oír** la prueba, **✓ Usar** la agrega y **🎲 Otras ideas** cambia las propuestas |
 | **🧑‍🎤 Músicos que te acompañan** | Un baterista, un bajista y un tecladista que siguen tus acordes |
 | **🎧 Recrear una canción** | Pasa una canción a notas para aprenderla ([punto 14](#14-recrear-una-canción-y-aprender-a-tocarla)) |
+
+### ✨ Continuar con IA
+
+La IA lee lo que tocaste y compone lo que sigue. Empieza con tus notas tal cual, las va cambiando de a poco y al final los cambios son más fuertes. Corre en el celular, sin internet, y lo que ya tocaste no se modifica.
+
+1. Toca unas cuantas notas o abre un proyecto y entra a **✨ IA**.
+2. Elige de qué largo quieres la canción, desde 2 hasta **10 minutos**, y si debe ser **parecida**, **equilibrada** o **atrevida**.
+3. Escoge la **forma**: **hipnótica** (el bombo casi no para), **profunda** (crece despacio), **con pausas largas** o **libre**. Las tres primeras también nivelan volúmenes, graves y ancho como en una canción terminada.
+4. Toca **✨ Terminar la canción**. Antes de empezar, la app te dice cuánto tarda.
+5. ¿Prefieres ir por partes? Toca una (desarrollo, respiro, clímax, puente…): te da **3 ideas**, las oyes y te quedas con la que te guste.
+
+**🎲 Otra versión** la hace distinta y **↶ Quitarla** deja tu canción como estaba.
+
+> Necesita 5 GB de RAM o más. Con menos, la app continúa la canción con sus reglas de música, que son más sencillas.
+
+### ❤️ Rehacer la canción con tus partes favoritas
+
+Está en la pestaña **Favoritas** del modo sencillo.
+
+1. Dale **▶ Oír** y toca **❤️ Me gusta esta parte** cada vez que suene algo que te guste. Puedes marcar todas las que quieras.
+2. Cada toque guarda la frase de cuatro compases que está sonando. Después puedes alargarla, recortarla o quitarla.
+3. Elige el largo y la forma, y toca **✨ Rehacer la canción**.
+
+Cada favorita suena tal cual al menos una vez. Alrededor, la IA inventa otras parecidas y un poco distintas. **↶ Volver a la de antes** recupera la canción anterior.
+
+### 🎤 Voz con autotune
+
+Está en la pestaña **Voz** del modo sencillo.
+
+1. **● Grabar** tu voz o **📂 Traer audio**. Con audífonos queda mejor.
+2. Toca un **estilo**: natural, de estudio, marcado, robot, urbano, balada, coro grande, una sola nota, voz grave, voz aguda, gigante o teléfono.
+3. **Hablado a rap** acomoda lo que dijiste hablando al ritmo de la canción.
+4. Elige **en qué notas** va la voz, o que siga la melodía de una pista. **🔎 Buscar mi tono** lo averigua por ti.
+5. Agrega **coros**, **efectos** y una **base** hecha por la app, o usa una tuya.
+
+**👂 Antes** y **✨ Con autotune** sirven para comparar. Tu grabación original no se pierde: **↺ Dejarla como la grabé** la devuelve.
 
 ### 📁 Archivo
 
@@ -397,7 +453,11 @@ En la lista, **Separadas** muestra las canciones con instrumentos separados, con
 | **🎻 Instrumentos** | Bajar o apagar la voz, la batería, el bajo y los demás en cada plato. **⇄** pasa un instrumento de un plato al otro |
 | **🎚 Mezcla** | Volumen, ganancia, ecualizador, filtro y escucha previa con audífonos |
 | **🔁 Loops** | Repetir un pedazo, saltar y guardar 4 marcas por canción |
-| **✨ Efectos** | Eco, flanger, filtro, balance, scratch y tono fijo |
+| **✨ Efectos** | Eco, flanger, filtro, balance, scratch, tono fijo y 13 efectos con almohadilla táctil, para toda la canción o un solo instrumento |
+| **🎯 Pads** | 16 marcas por canción, loops guardados, rebote, rebanar, notas y saltos |
+| **🔀 Automix** | 9 formas de pasar de una canción a otra, o que la app mezcle sola la cola |
+| **🥁 Sampler** | 24 sonidos propios, secuencia de 16 pasos y **⏺ Atrapar** lo que suena |
+| **🎹 Looper** | 24 frases que siguen el ritmo y el tono de la canción |
 
 - **Disco:** gíralo con el dedo para adelantar, atrasar o hacer scratch.
 - **CUE:** en pausa, guarda ese punto como salida; sonando, vuelve a él y para.
@@ -412,8 +472,25 @@ En la lista, **Separadas** muestra las canciones con instrumentos separados, con
 
 ---
 
+# 16. DJ Video
+
+> [!NOTE]
+> **🎬 Lo mismo que el DJ, pero con dos videos.**
+> Para entrar: toca **🎬 DJ Video** en el menú de abajo. Arriba se ve el resultado y debajo, los dos videos.
+
+1. Carga un video del celular en cada lado. También puedes usar una foto, la cámara o el esqueleto que baila.
+2. Dale **▶** a los dos y elige una de las 16 **transiciones**.
+3. Mueve el crossfader, o toca **▶ Pasar** para que el cambio se haga solo.
+4. Agrega **✨ Efectos**, **🔤 Texto y letra** o una imagen encima.
+5. **⏺ Grabar** guarda la mezcla en 720p o 1080p, y **📺 TV** la manda a un televisor.
+
+La imagen sigue al sonido: también va en reversa, lenta y con scratch. **🔗** mueve imagen y sonido juntos; **✂** los separa.
+
+---
+
 ## Créditos
 
 - Separación de instrumentos: [Demucs](https://github.com/facebookresearch/demucs) `htdemucs_6s`, © Meta Platforms, licencia MIT.
 - Ejecución de los modelos: [ONNX Runtime](https://onnxruntime.ai/), © Microsoft, licencia MIT.
+- Continuar canciones: [midi-model](https://github.com/SkyTNT/midi-model) `tv2o-medium`, © SkyTNT, licencia Apache 2.0.
 - Letra: Whisper (OpenAI). Traducción: Helsinki-NLP. Cantantes: WeSpeaker. Voz principal y coros: UVR MDX-Net.
