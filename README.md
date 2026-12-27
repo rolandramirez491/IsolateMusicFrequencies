@@ -12,7 +12,7 @@ App para Android que **reproduce tu música, la separa por instrumentos, te deja
 
 **Requisitos:** Android 8 o superior y procesador de 64 bits. Para separar canciones se recomiendan 3 GB de RAM o más, y para la letra más precisa, 4 GB.
 
-La versión para HiBy R5 está en la [2.5.8](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/tag/v2.5.8).
+**Para el HiBy R5:** [Descargar IsolateMusicFrequencies-HiBy-R5.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-HiBy-R5.apk) (unos 650 MB). Necesita unos 1,8 GB libres para instalarse; no trae Crear música, DJ Video ni la ventanita.
 
 ## Contenido
 
@@ -83,7 +83,7 @@ En **Listas** también hay listas que se arman solas: más escuchadas, escuchada
 
 ## 3. Avatar que baila
 
-Un esqueleto baila según el género, el ritmo y el bajo de la canción. El piso se enciende con el bajo; cuando no hay bajo, baila suave.
+Un esqueleto baila según el género y los bajos de la canción, más fuerte en las subidas y más tranquilo en las bajadas. Cuando no hay bajo, hace movimientos lentos.
 
 - **Encenderlo o quitarlo:** **⚙️ Más** → **💀 Esqueleto que baila en vez de la carátula**.
 - **Corregir el género:** deja oprimido el avatar y elige otro, o **Que decida la app**.
@@ -92,6 +92,15 @@ Un esqueleto baila según el género, el ritmo y el bajo de la canción. El piso
 - **Verlo grande:** toca el botón **⤢**; con **⤡** se achica.
 
 Cada canción empieza con un baile al azar de su género. El que elijas se queda hasta que lo cambies o empiece otra canción.
+
+### Ventanita encima de otras apps (solo celular)
+
+Toca el botón de minimizar, debajo del de cancelación de ruido, y acepta el permiso para mostrarse sobre otras apps. Quedan arriba:
+
+- **⏮ ⏯ ⏭** a la izquierda y, debajo de ⏮, la **✕** roja para cerrarla.
+- **Graves** y **Preamp:** corre el dedo para moverlos; con el dedo quieto 3 segundos, los decide la IA.
+- **El avatar**, que baila por el borde de la pantalla. Si lo oprimes pone mala cara, si lo tocas se va para otro lado y si lo arrastras y lo sueltas cae asustado hacia donde apunte el piso.
+- **La nubecita:** si la canción tiene letra con tiempos, el avatar la canta moviendo la boca. Las canciones en inglés las canta en español. Sin letra, no aparece.
 
 ## 4. Fundido DJ
 
@@ -492,5 +501,6 @@ La imagen sigue al sonido: también va en reversa, lenta y con scratch. **🔗**
 
 - Separación de instrumentos: [Demucs](https://github.com/facebookresearch/demucs) `htdemucs_6s`, © Meta Platforms, licencia MIT.
 - Ejecución de los modelos: [ONNX Runtime](https://onnxruntime.ai/), © Microsoft, licencia MIT.
+- Bailes del avatar: datos de [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu), base creada con fondos de NSF EIA-0196217, y bailes generados con Kimodo, de NVIDIA.
 - Continuar canciones: [midi-model](https://github.com/SkyTNT/midi-model) `tv2o-medium`, © SkyTNT, licencia Apache 2.0.
 - Letra: Whisper (OpenAI). Traducción: Helsinki-NLP. Cantantes: WeSpeaker. Voz principal y coros: UVR MDX-Net.
