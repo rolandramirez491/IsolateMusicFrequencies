@@ -12,7 +12,9 @@ App para Android que **reproduce tu música, la separa por instrumentos, te deja
 
 **Requisitos:** Android 8 o superior y procesador de 64 bits. Para separar canciones se recomiendan 3 GB de RAM o más, y para la letra más precisa, 4 GB.
 
-**Para el HiBy R5:** [Descargar IsolateMusicFrequencies-HiBy-R5.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-HiBy-R5.apk) (unos 650 MB). Necesita unos 1,8 GB libres para instalarse; no trae Crear música, DJ Video ni la ventanita.
+**Para el HiBy R5:** [Descargar IsolateMusicFrequencies-HiBy-R5.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-HiBy-R5.apk) (unos 650 MB). Necesita unos 1,8 GB libres para instalarse; no trae Crear música ni DJ Video.
+
+**Para proyectores y televisores con Android:** [Descargar IsolateMusicFrequencies-Proyector.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-Proyector.apk) (unos 45 MB). Se maneja con el control remoto y es solo para escuchar: reproductor, muñeco que baila, frecuencias, MSEB y espacialidad. No trae la inteligencia artificial, así que no separa canciones ni escribe letras: la espacialidad, la letra traducida y el baile a ritmo exacto salen solo con canciones ya preparadas en otro equipo. Al salir con música sonando, el muñeco sigue bailando encima de las otras apps; se apaga en **⚙️ Más**.
 
 ## Contenido
 
@@ -91,9 +93,11 @@ Un esqueleto baila según el género y los bajos de la canción, más fuerte en 
 - **Elegir uno:** deja oprimido el avatar y sale la lista de bailes. **Que vaya cambiando** vuelve al modo automático.
 - **Verlo grande:** toca el botón **⤢**; con **⤡** se achica.
 
+Al empezar la canción, el avatar se arma hueso por hueso al ritmo de la música, y al terminar se desarma. En las partes muy suaves cierra los ojos y solo mece la cabeza.
+
 Cada canción empieza con un baile al azar de su género. El que elijas se queda hasta que lo cambies o empiece otra canción.
 
-### Ventanita encima de otras apps (solo celular)
+### Ventanita encima de otras apps (celular y HiBy R5)
 
 Toca el botón de minimizar, debajo del de cancelación de ruido, y acepta el permiso para mostrarse sobre otras apps. Quedan arriba:
 
