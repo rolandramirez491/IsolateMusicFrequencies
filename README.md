@@ -1,4 +1,6 @@
-# Isolate Music Frequencies
+# RolandMusic
+
+*Antes se llamaba Isolate Music Frequencies.*
 
 App para Android que **reproduce tu música, la separa por instrumentos, te deja mezclar como DJ y crear canciones nuevas**. La inteligencia artificial corre dentro del celular, sin internet.
 
@@ -14,7 +16,7 @@ App para Android que **reproduce tu música, la separa por instrumentos, te deja
 
 **Para el HiBy R5:** [Descargar IsolateMusicFrequencies-HiBy-R5.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-HiBy-R5.apk) (unos 650 MB). Necesita unos 1,8 GB libres para instalarse; no trae Crear música ni DJ Video.
 
-**Para proyectores y televisores con Android:** [Descargar IsolateMusicFrequencies-Proyector.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/IsolateMusicFrequencies-Proyector.apk) (unos 45 MB). Se maneja con el control remoto y es solo para escuchar: reproductor, muñeco que baila, frecuencias, MSEB y espacialidad. No trae la inteligencia artificial, así que no separa canciones ni escribe letras: la espacialidad, la letra traducida y el baile a ritmo exacto salen solo con canciones ya preparadas en otro equipo. Al salir con música sonando, el muñeco sigue bailando encima de las otras apps; se apaga en **⚙️ Más**.
+**Para proyectores y televisores con Android (versión Federico):** [Descargar RolandMusic-Federico-Proyector.apk](https://github.com/rolandramirez491/IsolateMusicFrequencies/releases/latest/download/RolandMusic-Federico-Proyector.apk) (unos 80 MB). Se maneja con el control remoto: escoges una canción, a los 5 segundos el baile llena la pantalla y con izquierda y derecha cambias de canción. No trae inteligencia artificial: la letra y el baile a ritmo exacto salen solo con canciones ya preparadas en otro equipo. Al salir con música sonando, el avatar sigue bailando encima de las otras apps.
 
 ## Contenido
 
@@ -85,17 +87,18 @@ En **Listas** también hay listas que se arman solas: más escuchadas, escuchada
 
 ## 3. Avatar que baila
 
-Un esqueleto baila según el género y los bajos de la canción, más fuerte en las subidas y más tranquilo en las bajadas. Cuando no hay bajo, hace movimientos lentos.
+Un esqueleto en 3D, con cabello, corazón y pulmones, baila según el género y los bajos de la canción. Hay 44 bailes: 39 con ritmo y 5 lentos para cuando no suena el bajo. Camina solo mientras hay bajo.
 
 - **Encenderlo o quitarlo:** **⚙️ Más** → **💀 Esqueleto que baila en vez de la carátula**.
+- **Pantalla completa:** toca **⤢** y mira el celular acostado. Baila dentro de un túnel que avanza con cada bajo y, cuando no hay, sigue despacio con el último impulso; se mueve por todo el espacio; la letra en inglés va en la pared y, en español, sale de su boca como humo. Un toque muestra los botones; **⤡** o atrás la cierra.
+- **Cambio de personaje:** en pantalla completa, una vez por canción, un humano sale del fondo del túnel, se lleva al esqueleto y sigue bailando él.
 - **Corregir el género:** deja oprimido el avatar y elige otro, o **Que decida la app**.
 - **Cambiar de baile:** toca el avatar. Pasa a otro baile del mismo género y muestra el nombre.
 - **Elegir uno:** deja oprimido el avatar y sale la lista de bailes. **Que vaya cambiando** vuelve al modo automático.
-- **Verlo grande:** toca el botón **⤢**; con **⤡** se achica.
 
 Al empezar la canción, el avatar se arma hueso por hueso al ritmo de la música, y al terminar se desarma. En las partes muy suaves cierra los ojos y solo mece la cabeza.
 
-Cada canción empieza con un baile al azar de su género. El que elijas se queda hasta que lo cambies o empiece otra canción.
+Cada canción empieza con un baile al azar de su género. El que elijas se queda hasta que lo cambies o empiece otra canción. No hace falta separar la canción ni que tenga letra: el ritmo se aprende solo en unos segundos. Si el equipo no puede con el 3D, baila el avatar dibujado de antes.
 
 ### Ventanita encima de otras apps (celular y HiBy R5)
 
@@ -506,5 +509,7 @@ La imagen sigue al sonido: también va en reversa, lenta y con scratch. **🔗**
 - Separación de instrumentos: [Demucs](https://github.com/facebookresearch/demucs) `htdemucs_6s`, © Meta Platforms, licencia MIT.
 - Ejecución de los modelos: [ONNX Runtime](https://onnxruntime.ai/), © Microsoft, licencia MIT.
 - Bailes del avatar: datos de [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu), base creada con fondos de NSF EIA-0196217, y bailes generados con Kimodo, de NVIDIA.
+- Cuerpo del esqueleto: huesos, órganos y corazón de [Z-Anatomy](https://www.z-anatomy.com) y BodyParts3D, licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es). Se simplificaron, colorearon y animaron; esas figuras adaptadas quedan con la misma licencia.
+- Ojos del esqueleto: MakeHuman, CC0. Letras en 3D: Dancing Script (OFL) y Roboto (Apache 2.0).
 - Continuar canciones: [midi-model](https://github.com/SkyTNT/midi-model) `tv2o-medium`, © SkyTNT, licencia Apache 2.0.
 - Letra: Whisper (OpenAI). Traducción: Helsinki-NLP. Cantantes: WeSpeaker. Voz principal y coros: UVR MDX-Net.
